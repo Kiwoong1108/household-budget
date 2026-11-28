@@ -7,7 +7,8 @@ const DEFAULT_CATS = {
     { id: 'trans', name: '교통', emoji: '🚌' }, { id: 'shop', name: '쇼핑', emoji: '🛍️' },
     { id: 'life', name: '생활', emoji: '🧻' }, { id: 'house', name: '주거', emoji: '🏠' },
     { id: 'phone', name: '통신', emoji: '📱' }, { id: 'hobby', name: '문화', emoji: '🎮' },
-    { id: 'health', name: '의료', emoji: '💊' }, { id: 'etc', name: '기타', emoji: '📦' },
+    { id: 'health', name: '의료', emoji: '💊' }, { id: 'send', name: '송금', emoji: '💸' },
+    { id: 'etc', name: '기타', emoji: '📦' },
   ],
   income: [
     { id: 'salary', name: '월급', emoji: '💰' }, { id: 'allow', name: '용돈', emoji: '🎁' },
@@ -438,8 +439,20 @@ function initReminder() {
 }
 
 /* ===== 시작 ===== */
+function migrate() {
+  db.learned ||= {};
+  if (!db.v2) {
+    if (!db.cats.expense.some((c) => c.id === 'send')) {
+      const i = db.cats.expense.findIndex((c) => c.id === 'etc');
+      db.cats.expense.splice(i < 0 ? db.cats.expense.length : i, 0, { id: 'send', name: '송금', emoji: '💸' });
+    }
+    db.v2 = true; save();
+  }
+}
+
 (async () => {
   await loadNative();
+  migrate();
   applyRecurs();
   render();
   initReminder();
