@@ -1,0 +1,13 @@
+node_modules/
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+.DS_Store
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+ios/App/build/
+ios/DerivedData/
+!android/app/sideload.keystore

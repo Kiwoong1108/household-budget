@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.kiwoong1108.gagyebu",
+  "appName": "가계부",
+  "webDir": "www",
+  "android": { "backgroundColor": "#14161c" },
+  "ios": { "backgroundColor": "#14161c", "contentInset": "never" },
+  "plugins": {
+    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#14161c", "showSpinner": false },
+    "LocalNotifications": { "smallIcon": "ic_stat_icon", "iconColor": "#7c6cff" }
+  }
+}
