@@ -108,10 +108,16 @@ function renderHeader() {
 function txRow(t) {
   const c = catOf(t.type, t.cat);
   const sign = t.type === 'income' ? '+' : '-';
-  const sub = t.memo ? esc(t.pay || '') : esc(t.pay || '');
+  let sub = t.memo ? esc(t.pay || '') : esc(t.pay || '');
+  if (t.settle) {
+    const s = t.settle;
+    sub = s.status === 'pending'
+      ? `<span class="st-chip pend">🤝 정산 중 · 받을 돈 ${won(Settle.owed(s))}</span>`
+      : `<span class="st-chip">🤝 ${s.people}명 정산 · 총 ${won(s.total)}</span>`;
+  }
   return `<button class="tx" data-id="${t.id}">
     <span class="ic">${esc(c.emoji)}</span>
-    <span class="mid"><b>${esc(t.memo || c.name)}</b><small>${t.memo ? esc(c.name) + ' · ' : ''}${sub}</small></span>
+    <span class="mid"><b>${esc(t.memo || c.name)}</b><small>${t.memo && !t.settle ? esc(c.name) + ' · ' : ''}${sub}</small></span>
     <span class="amt ${t.type === 'income' ? 'inc' : ''}">${sign}${won(t.amount)}원</span></button>`;
 }
 function groupHTML(list) {
@@ -129,6 +135,9 @@ function groupHTML(list) {
 }
 function renderList() {
   renderToday();
+  const pend = db.txs.filter((t) => t.settle?.status === 'pending');
+  $('#owedChip').hidden = !pend.length;
+  if (pend.length) $('#owedChip').innerHTML = `🤝 받을 돈 <b>${won(pend.reduce((a, t) => a + Settle.owed(t.settle), 0))}원</b> · 정산 중 ${pend.length}건`;
   const list = monthTxs();
   const inc = list.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
   const exp = list.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
@@ -303,11 +312,13 @@ function openTx(tx, presetDate) {
   setSeg($('#typeSeg'), edit.type);
   drawCatPick($('#catPick'), edit.type, edit.cat, (c) => (edit.cat = c));
   $('#amountInput').value = tx ? won(tx.amount) : '';
+  $('#amountInput').disabled = false;
   const td = ymd(new Date());
   $('#dateInput').value = tx ? tx.date : presetDate || (monthKey() === td.slice(0, 7) ? td : `${monthKey()}-01`);
   $('#payInput').value = tx && tx.pay !== '자동' ? tx.pay : '카드';
   $('#memoInput').value = tx ? tx.memo || '' : '';
   $('#delTx').hidden = !tx;
+  renderSettleBox(tx);
   $('#memoRemember').checked = edit.remember;
   updateMemoToggle();
   openSheet($('#sheet'));
@@ -317,6 +328,46 @@ $('#typeSeg').addEventListener('click', (e) => {
   const t = e.target.closest('button')?.dataset.t; if (!t) return;
   edit.type = t; edit.cat = db.cats[t][0]?.id; setSeg($('#typeSeg'), t);
   drawCatPick($('#catPick'), t, edit.cat, (c) => (edit.cat = c));
+});
+/* 정산 정보 (내역 수정 화면) */
+function renderSettleBox(tx) {
+  const box = $('#settleBox');
+  if (!tx || tx.type !== 'expense') { box.hidden = true; return; }
+  box.hidden = false;
+  const s = tx.settle;
+  if (!s) {
+    box.innerHTML = `<button class="btn ghost-s full" id="stSplit">🤝 N분의 1로 나누기 (총무였어요)</button>`;
+    return;
+  }
+  const rec = s.received.map((r) => `<div class="st-r"><span>${esc(r.name || '입금')}</span><small>${r.date.slice(5).replace('-', '/')}</small><b>+${won(r.amount)}</b></div>`).join('');
+  box.innerHTML = `<div class="st-box">
+    <div class="st-h"><b>🤝 ${s.people}명 정산</b><span>${s.status === 'pending' ? `받을 돈 ${won(Settle.owed(s))}원` : '정산 완료'}</span></div>
+    <div class="st-r tot"><span>총 결제</span><b>${won(s.total)}</b></div>
+    ${rec}
+    ${s.status === 'pending' ? `<div class="st-r"><span>아직 안 보냄 ${s.people - 1 - s.received.length}명</span><b class="muted">${won(Settle.owed(s))}</b></div>` : ''}
+    <div class="st-r me"><span>내가 낸 돈</span><b>${won(Settle.cost(s))}</b></div>
+    <div class="row">${s.status === 'pending' ? '<button class="btn ghost-s" id="stClose">남은 돈 안 받기 (완료)</button>' : ''}<button class="btn ghost-s" id="stUndo">정산 풀기</button></div>
+  </div>`;
+  // 정산 중이면 금액은 자동 계산이라 직접 수정 막기
+  $('#amountInput').disabled = true;
+}
+$('#settleBox').addEventListener('click', (e) => {
+  const tx = db.txs.find((t) => t.id === edit.id); if (!tx) return;
+  if (e.target.id === 'stSplit') {
+    const n = Number(prompt('나 포함 몇 명이서 나눴나요?', '2'));
+    if (!n || n < 2 || n > 50) return;
+    tx.settle = { total: tx.amount, people: n, per: Math.round(tx.amount / n), received: [], status: 'pending' };
+    tx.amount = Settle.cost(tx.settle);
+    toast(`받을 돈 ${won(Settle.owed(tx.settle))}원 · 입금이 캡처되면 자동으로 채워져요`);
+  } else if (e.target.id === 'stClose') {
+    if (!confirm('남은 사람에게 안 받고 정산을 끝낼까요? 못 받은 만큼 내 지출로 잡혀요.')) return;
+    tx.settle.status = 'done'; tx.settle.people = tx.settle.received.length + 1; tx.amount = Settle.cost(tx.settle);
+  } else if (e.target.id === 'stUndo') {
+    if (!confirm('정산을 풀까요? 받은 입금은 다시 수입으로 기록되고, 지출은 원래 금액으로 돌아가요.')) return;
+    tx.settle.received.forEach((r) => db.txs.push({ id: uid(), ts: Date.now(), type: 'income', amount: r.amount, cat: 'ietc', date: r.date, pay: '계좌이체', memo: r.name || '입금' }));
+    tx.amount = tx.settle.total; delete tx.settle;
+  } else return;
+  save(); render(); $('#amountInput').value = won(tx.amount); $('#amountInput').disabled = !!tx.settle; renderSettleBox(tx);
 });
 function updateMemoToggle() {
   const name = $('#memoInput').value.trim();
@@ -333,7 +384,7 @@ fmtInput($('#amountInput'));
 $('#fab').onclick = () => (view.tab === 'fixed' ? openFixed(null) : openTx(null, view.tab === 'cal' ? view.selDay : null));
 $('#saveTx').onclick = () => {
   const amount = parseNum($('#amountInput').value);
-  if (!amount) return toast('금액을 입력하세요');
+  if (!amount && !(db.txs.find((t) => t.id === edit.id)?.settle)) return toast('금액을 입력하세요');
   if (!edit.cat) return toast('카테고리를 선택하세요');
   const date = $('#dateInput').value || ymd(new Date());
   const data = { type: edit.type, amount, cat: edit.cat, date, pay: $('#payInput').value, memo: $('#memoInput').value.trim() };

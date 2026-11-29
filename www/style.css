@@ -270,3 +270,38 @@ h3.sub{font-size:14px;color:var(--sub);margin:22px 2px 8px}
 .goal-pick .gp-ic{font-size:18px}
 .goal-pick>div{flex:1}
 .goal-pick select{width:auto;max-width:120px;padding:6px;font-size:12.5px}
+
+/* 정산 */
+.scan-body{flex:1;overflow-y:auto;margin:0 -4px;padding:0 4px}
+.scan-body #scanList{overflow:visible;flex:none}
+.st-card{background:rgba(124,108,255,.12);border:1px solid rgba(124,108,255,.35);border-radius:14px;padding:12px;margin-bottom:8px}
+.st-card.yes{background:rgba(62,207,142,.1);border-color:rgba(62,207,142,.4)}
+.st-card.no{opacity:.55}
+.st-card>b{display:block;font-size:14px;line-height:1.4}
+.st-card>small{display:block;color:var(--sub);font-size:12px;margin-top:3px}
+.st-card .st-res{color:var(--text);font-weight:600}
+.st-n{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:var(--sub)}
+.st-n button{width:28px;height:28px;border-radius:8px;background:var(--card2);font-weight:700;color:var(--text)}
+.st-n em{font-style:normal;font-weight:700;color:var(--text);min-width:34px;text-align:center}
+.st-act{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px}
+.st-act .ok{flex:1;color:#3ecf8e;font-size:13px;font-weight:600}
+.st-act .muted{flex:1;color:var(--sub);font-size:13px}
+.btn.sm{padding:8px 12px;font-size:13px}
+.sc-wrap.st-inc .sc{opacity:.4}
+.tag.st-tag{background:rgba(62,207,142,.15);color:#3ecf8e}
+.st-chip{color:#3ecf8e}
+.st-chip.pend{color:#ffb547}
+.owed-chip{background:rgba(255,181,71,.12);color:#ffb547;border-radius:12px;padding:9px 14px;font-size:13px;margin-bottom:10px}
+.owed-chip[hidden]{display:none}
+#settleBox[hidden]{display:none}
+.st-box{background:var(--card2);border-radius:12px;padding:10px 12px}
+.st-h{display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px}
+.st-h span{color:#ffb547;font-size:13px}
+.st-r{display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 0}
+.st-r span{flex:1}
+.st-r small{color:var(--sub)}
+.st-r .muted{color:var(--sub)}
+.st-r.tot{border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:3px}
+.st-r.me{border-top:1px solid var(--line);padding-top:6px;margin-top:3px;font-weight:700}
+.st-box .row{margin-top:8px;justify-content:flex-end}
+input:disabled{opacity:.6}

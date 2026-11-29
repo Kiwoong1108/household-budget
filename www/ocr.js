@@ -9,6 +9,8 @@
   let items = [];
   let busy = false;
   let imgSeq = 0;
+  let sugs = [];        // 정산 제안
+  let sugMemo = {};     // 제안별로 사용자가 고른 상태/인원 (사진 추가해도 유지)
 
   const fileToDataURL = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
   const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
@@ -88,7 +90,7 @@
     if (!files.length || busy) return;
     busy = true;
     $('#scanSave').disabled = true;
-    if (!$('#scanSheet').classList.contains('on')) { items = []; $('#scanDate').value = ymd(new Date()); openSheet($('#scanSheet')); }
+    if (!$('#scanSheet').classList.contains('on')) { items = []; sugs = []; sugMemo = {}; $('#scanSettle').innerHTML = ''; $('#scanDate').value = ymd(new Date()); openSheet($('#scanSheet')); }
     renderItems();
     const learned = db.learned || {};
     try {
@@ -113,6 +115,7 @@
         rows.forEach((r) => addItem(r, imgId));
         renderItems();
       }
+      runSettle();
       const n = items.filter((x) => x.on).length;
       setStatus(items.length ? `${items.length}건 찾았어요 · ${n}건 선택됨` : '');
     } catch (e) {
@@ -143,6 +146,78 @@
     items.push(it);
   }
 
+  /* ----- 총무 정산 감지 ----- */
+  function runSettle() {
+    const fb = $('#scanDate').value || ymd(new Date());
+    const from = (() => { const d = new Date(); d.setDate(d.getDate() - 30); return ymd(d); })();
+    const entries = [];
+    items.forEach((x, i) => {
+      if (x.dup || !x.amount) return;
+      entries.push({ key: 's' + i, type: x.type, amount: x.amount, date: x.date || fb, name: x.title.trim() || x.orig, kind: x.kind, cat: x.cat });
+    });
+    db.txs.forEach((t) => {
+      if (t.date < from || t.settle?.status === 'done' || t.settledInto) return;
+      entries.push({ key: 'd' + t.id, type: t.type, amount: t.settle ? t.settle.total : t.amount, date: t.date, name: t.memo, kind: t.recur ? 'move' : t.type, cat: t.cat, settled: !!t.settle });
+    });
+    const pendings = db.txs.filter((t) => t.settle?.status === 'pending' && t.date >= from)
+      .map((t) => ({ key: 'd' + t.id, date: t.date, name: t.memo, settle: t.settle }));
+    sugs = Settle.detect(entries, pendings).map((g) => Object.assign(g, sugMemo[g.id] || {}));
+    renderSettle(); renderItems(); updateSaveBtn();
+  }
+  function itemOf(key) { return key[0] === 's' ? items[Number(key.slice(1))] : null; }
+  function roles() { // 캡처 항목별 정산 역할
+    const r = {};
+    sugs.filter((g) => g.state === 'yes').forEach((g) => {
+      const { take, settle } = Settle.resolve(g);
+      if (g.exp.key[0] === 's') r[g.exp.key] = { role: 'exp', settle };
+      take.forEach((x) => { if (x.key[0] === 's') r[x.key] = { role: 'inc', name: g.exp.name }; });
+    });
+    return r;
+  }
+  function amtRange(take) {
+    const v = take.map((x) => x.amount); if (!v.length) return '0';
+    const lo = Math.min(...v), hi = Math.max(...v);
+    return lo === hi ? won(lo) : `${won(lo)}~${won(hi)}`;
+  }
+  function renderSettle() {
+    $('#scanSettle').innerHTML = sugs.map((g) => {
+      const { take, settle } = Settle.resolve(g);
+      const names = take.map((x) => x.name).slice(0, 4).join(', ') + (take.length > 4 ? ` 외 ${take.length - 4}명` : '');
+      const cost = Settle.cost(settle), owed = Settle.owed(settle);
+      if (g.kind === 'fill') {
+        return `<div class="st-card ${g.state === 'yes' ? 'yes' : 'no'}" data-sid="${g.id}">
+          <b>🤝 ${esc(g.exp.name)} 정산에 입금 ${take.length}건이 들어왔어요</b>
+          <small>${esc(names)} · ${settle.status === 'done' ? '정산 완료!' : `받을 돈 ${won(owed)}원 남음`}</small>
+          <div class="st-act">${g.state === 'yes' ? '<span class="ok">✓ 채워둘게요</span><button class="btn ghost-s" data-act="no">취소</button>' : '<button class="btn ghost-s" data-act="yes">다시 채우기</button>'}</div></div>`;
+      }
+      const mid = g.kind === 'new' && settle.status === 'pending'
+        ? `내 몫 ${won(cost)}원 · 받을 돈 ${won(owed)}원 (${settle.people - 1 - take.length}명 남음)`
+        : `내 지출 ${won(cost)}원만 남기고 입금 ${take.length}건은 수입에서 빼요`;
+      const head = settle.status === 'pending'
+        ? `${esc(g.exp.name)} ${won(g.exp.amount)}원, ${g.people}명 정산 중인 것 같아요`
+        : `${esc(g.exp.name)} ${won(g.exp.amount)}원, ${g.people}명이서 나눈 것 같아요`;
+      return `<div class="st-card ${g.state}" data-sid="${g.id}">
+        <b>🤝 ${head}</b>
+        <small>${amtRange(take)}원 입금 ${take.length}건 · ${esc(names)}</small>
+        <div class="st-n">나 포함 <button data-act="minus">−</button><em>${g.people}명</em><button data-act="plus">+</button></div>
+        <small class="st-res">→ ${mid}</small>
+        <div class="st-act">${g.state === 'yes'
+          ? '<span class="ok">✓ 정산으로 처리돼요</span><button class="btn ghost-s" data-act="ask">취소</button>'
+          : g.state === 'no' ? '<span class="muted">정산 아님</span><button class="btn ghost-s" data-act="ask">다시 보기</button>'
+          : '<button class="btn ghost-s" data-act="no">아니에요</button><button class="btn primary sm" data-act="yes">정산으로 처리</button>'}</div>
+      </div>`;
+    }).join('');
+  }
+  $('#scanSettle').addEventListener('click', (e) => {
+    const act = e.target.dataset.act; if (!act) return;
+    const g = sugs.find((x) => x.id === e.target.closest('.st-card').dataset.sid); if (!g) return;
+    if (act === 'plus') g.people = Math.min(30, g.people + 1);
+    else if (act === 'minus') g.people = Math.max(2, g.people - 1);
+    else g.state = act;
+    sugMemo[g.id] = { state: g.state, people: g.people };
+    renderSettle(); renderItems(); updateSaveBtn();
+  });
+
   const activeGoals = () => (db.goals || []).filter((g) => goalSaved(g) < g.target);
   function catOptions(type, sel) {
     return db.cats[type].map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.emoji)} ${esc(c.name)}</option>`).join('');
@@ -152,20 +227,27 @@
       $('#scanList').innerHTML = busy ? '' : `<div class="scan-empty">거래 내역을 찾지 못했어요.<br>토스 소비 내역 화면을 캡처해서 올려주세요.</div>`;
       return;
     }
+    const R = roles();
     $('#scanList').innerHTML = items.map((x, i) => {
+      const role = R['s' + i];
       if (!db.cats[x.type].some((c) => c.id === x.cat)) x.cat = db.cats[x.type].find((c) => /etc/.test(c.id))?.id || db.cats[x.type][0].id;
       const tags = [];
       if (x.kind === 'move') tags.push('<span class="tag">충전·내 계좌 이동</span>');
       if (x.fixedId) tags.push('<span class="tag fx-tag">📌 고정</span>');
       if (x.dup) tags.push('<span class="tag w">이미 있음</span>');
       if (x.warn) tags.push(`<span class="tag w">${esc(x.warn)}</span>`);
+      if (role?.role === 'exp') tags.push(`<span class="tag st-tag">🤝 ${role.settle.people}명 정산 · 원래 ${won(x.amount)}</span>`);
+      if (role?.role === 'inc') tags.push(`<span class="tag st-tag">🤝 ${esc(role.name)} 정산 입금</span>`);
       const d = x.date ? `${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8))} · ` : '';
       const renamed = x.title.trim() && x.title.trim() !== x.orig;
-      return `<div class="sc-wrap" data-i="${i}"><div class="sc ${x.on ? '' : 'off'}" data-i="${i}">
-        <input type="checkbox" class="ck" ${x.on ? 'checked' : ''}>
+      const on = role ? role.role === 'exp' : x.on;
+      const lock = role ? 'disabled' : '';
+      const shown = role?.role === 'exp' ? Settle.cost(role.settle) : x.amount;
+      return `<div class="sc-wrap ${role ? 'st-' + role.role : ''}" data-i="${i}"><div class="sc ${on ? '' : 'off'}" data-i="${i}">
+        <input type="checkbox" class="ck" ${on ? 'checked' : ''} ${lock}>
         <div class="mid"><input class="t" value="${esc(x.title)}"><small>${tags.join('')}${d}${esc(x.sub)}</small></div>
         <select class="cat">${catOptions(x.type, x.cat)}</select>
-        <div class="amt"><button class="sg ${x.type === 'income' ? 'inc' : ''}">${x.type === 'income' ? '+' : '−'}</button><input class="am" inputmode="numeric" value="${x.amount ? won(x.amount) : ''}" placeholder="금액"></div>
+        <div class="amt"><button class="sg ${x.type === 'income' ? 'inc' : ''}">${x.type === 'income' ? '+' : '−'}</button><input class="am" inputmode="numeric" value="${shown ? won(shown) : ''}" placeholder="금액" ${lock}></div>
       </div>
       <div class="name-toggle" ${renamed ? '' : 'hidden'}>
         <label class="switch sm"><input type="checkbox" class="rm" ${x.remember ? 'checked' : ''}><span></span></label>
@@ -183,7 +265,9 @@
     }).join('');
   }
   function updateSaveBtn() {
-    const n = items.filter((x) => x.on || (x.goal && x.amount > 0)).length;
+    const R = roles();
+    const n = items.filter((x, i) => (R['s' + i] ? R['s' + i].role === 'exp' : x.on || (x.goal && x.amount > 0))).length
+      + sugs.filter((g) => g.state === 'yes' && g.exp.key[0] === 'd').length;
     const b = $('#scanSave');
     b.disabled = busy || !n;
     b.textContent = n ? `${n}건 추가하기` : '추가하기';
@@ -215,6 +299,7 @@
     const x = items[row.dataset.i];
     if (e.target.classList.contains('ck')) { x.on = e.target.checked; row.classList.toggle('off', !x.on); updateSaveBtn(); }
     if (e.target.classList.contains('cat')) x.cat = e.target.value;
+    if (e.target.classList.contains('am')) runSettle();
   });
   $('#scanList').addEventListener('click', (e) => {
     if (!e.target.classList.contains('sg')) return;
@@ -222,18 +307,33 @@
     x.type = x.type === 'income' ? 'expense' : 'income';
     x.cat = x.type === 'income' ? 'ietc' : 'etc';
     if (x.kind === 'move') x.kind = x.type;
-    renderItems();
+    runSettle();
   });
 
   $('#scanBtn').onclick = () => { if (!busy) $('#scanFile').click(); };
   $('#scanMore').onclick = () => { if (!busy) $('#scanFile').click(); };
   $('#scanFile').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; handleFiles(fs); };
-  $('#scanCancel').onclick = () => { if (!busy) { items = []; closeSheets(); } };
+  $('#scanCancel').onclick = () => { if (!busy) { items = []; sugs = []; closeSheets(); } };
   $('#scanSave').onclick = () => {
     const fallback = $('#scanDate').value || ymd(new Date());
+    // 정산 적용: 입금은 빼고, 지출은 내가 낸 돈만
+    let settledN = 0;
+    sugs.filter((g) => g.state === 'yes').forEach((g) => {
+      const { take, settle } = Settle.resolve(g);
+      settledN++;
+      if (g.exp.key[0] === 's') { const x = itemOf(g.exp.key); x.on = true; x.settle = settle; }
+      else {
+        const t = db.txs.find((y) => 'd' + y.id === g.exp.key);
+        if (t) { t.settle = settle; t.amount = Settle.cost(settle); }
+      }
+      take.forEach((x) => {
+        if (x.key[0] === 's') { const it = itemOf(x.key); it.on = false; it.goal = ''; }
+        else db.txs = db.txs.filter((y) => 'd' + y.id !== x.key);
+      });
+    });
     const chosen = items.filter((x) => x.on && x.amount > 0);
     const toGoal = items.filter((x) => x.goal && x.amount > 0);
-    if (!chosen.length && !toGoal.length) return toast('추가할 항목을 선택하세요');
+    if (!chosen.length && !toGoal.length && !settledN) return toast('추가할 항목을 선택하세요');
     toGoal.forEach((x) => {
       const g = (db.goals || []).find((y) => y.id === x.goal);
       if (g) addGoalLog(g, x.amount, x.date || fallback, x.title.trim(), 'ocr');
@@ -250,7 +350,7 @@
         db.recurs.push({ id: recur, type: 'expense', memo: name, emoji: p.emoji || '', amount: x.amount, cat: x.cat, cycle: 'month', month: 0,
           day: Number(date.slice(8)), pay: x.pay === '기타' ? '카드' : x.pay, start: date, auto: false, active: true, since: date.slice(0, 7), done: [] });
       }
-      db.txs.push({ id: uid(), ts: t0 + (chosen.length - i), /* 캡처 위쪽이 최신 */ type: x.type, amount: x.amount, cat: x.cat, date, pay: x.pay || '기타', memo: name, orig: x.orig, src: 'ocr', ...(recur ? { recur } : {}) });
+      db.txs.push({ id: uid(), ts: t0 + (chosen.length - i), /* 캡처 위쪽이 최신 */ type: x.type, amount: x.settle ? Settle.cost(x.settle) : x.amount, ...(x.settle ? { settle: x.settle } : {}), cat: x.cat, date, pay: x.pay || '기타', memo: name, orig: x.orig, src: 'ocr', ...(recur ? { recur } : {}) });
       const k = RP.norm(x.orig);
       if (k && x.kind !== 'move') db.learned[k] = x.cat; // 다음에 같은 가맹점은 이 카테고리로
       // 이름 바꾸기 기억 (토글)
@@ -259,12 +359,13 @@
       else if (db.aliases[k] && (name === x.orig || !x.remember)) delete db.aliases[k];
     });
     save();
-    const last = (chosen[chosen.length - 1] || toGoal[0]).date || fallback;
+    const last = (chosen[chosen.length - 1] || toGoal[0] || {}).date || fallback;
     const [y, m] = last.split('-').map(Number);
     view.y = y; view.m = m - 1;
     items = [];
     closeSheets(); render(); haptic('MEDIUM');
-    toast(chosen.length ? `${chosen.length}건 추가했어요${toGoal.length ? ` · 저축 ${toGoal.length}건` : ''}` : `저축 목표에 ${toGoal.length}건 넣었어요`);
+    const parts = [chosen.length && `${chosen.length}건 추가`, settledN && `정산 ${settledN}건`, toGoal.length && `저축 ${toGoal.length}건`].filter(Boolean);
+    toast(parts.join(' · ') + ' 완료');
   };
 
   // 다른 앱에서 공유로 들어오는 경우 등을 위해 노출

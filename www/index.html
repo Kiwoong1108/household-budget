@@ -24,6 +24,7 @@
   <!-- 내역 탭 -->
   <section class="tab active" id="tab-list">
     <div class="today-card" id="todayCard" hidden></div>
+    <div class="owed-chip" id="owedChip" hidden></div>
     <div class="summary">
       <div><span>수입</span><b class="inc" id="sumInc">0</b></div>
       <div><span>지출</span><b class="exp" id="sumExp">0</b></div>
@@ -137,6 +138,7 @@
   <div class="cat-pick" id="catPick"></div>
   <div class="row"><input type="date" id="dateInput"><select id="payInput"><option>카드</option><option>현금</option><option>계좌이체</option><option>기타</option></select></div>
   <input id="memoInput" placeholder="메모 (선택)" maxlength="40">
+  <div id="settleBox" hidden></div>
   <div class="name-toggle" id="memoToggle" hidden>
     <label class="switch sm"><input type="checkbox" id="memoRemember" checked><span></span></label>
     <div><b id="memoToggleText"></b><small id="memoOrig"></small></div>
@@ -215,7 +217,7 @@
   <div class="grab"></div>
   <div class="scan-head"><h3>캡처 인식 결과</h3><button class="btn ghost-s" id="scanMore">+ 사진</button></div>
   <div id="scanStatus" class="scan-status"></div>
-  <div id="scanList"></div>
+  <div class="scan-body"><div id="scanSettle"></div><div id="scanList"></div></div>
   <div class="row scan-foot">
     <label class="lbl">날짜 없을 때</label><input type="date" id="scanDate">
   </div>
@@ -228,6 +230,7 @@
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>
 <script src="parser.js"></script>
+<script src="settle.js"></script>
 <script src="ocr.js"></script>
 <script src="fixed.js"></script>
 <script src="insights.js"></script>
