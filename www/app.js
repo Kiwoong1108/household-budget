@@ -54,6 +54,7 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const parseNum = (s) => Number(String(s).replace(/[^\d]/g, '')) || 0;
+const nkey = (s) => String(s || '').replace(/[\s\-_.·]/g, '').toLowerCase(); // 이름 비교용 (parser.js norm과 동일)
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 function catOf(type, id) {
   return db.cats[type].find((c) => c.id === id) || { id, name: '기타', emoji: '📦' };
@@ -219,6 +220,10 @@ function renderStats() {
 /* ===== 렌더: 설정 ===== */
 function renderSettings() {
   $('#budgetInput').value = db.budget ? won(db.budget) : '';
+  const al = Object.entries(db.aliases || {});
+  $('#aliasList').innerHTML = al.length
+    ? al.map(([k, v]) => `<div class="alias"><span class="from">${esc(origName(k))}</span><span class="arr">→</span><b>${esc(v)}</b><button data-alias="${esc(k)}" aria-label="삭제">×</button></div>`).join('')
+    : '<p class="hint" style="margin:0">캡처로 추가한 내역의 이름을 바꿀 때 "다음에도" 토글을 켜면 여기에 쌓여요.</p>';
   const t = view.catType;
   $('#catChips').innerHTML = db.cats[t].map((c) =>
     `<span class="chip">${esc(c.emoji)} ${esc(c.name)}<button data-del="${c.id}" aria-label="삭제">×</button></span>`).join('');
@@ -281,6 +286,9 @@ function setSeg(seg, type) { seg.querySelectorAll('button').forEach((b) => b.cla
 
 function openTx(tx, presetDate) {
   edit = tx ? { id: tx.id, type: tx.type, cat: tx.cat } : { id: null, type: 'expense', cat: db.cats.expense[0]?.id };
+  // 캡처로 들어온 내역은 원래 인식된 이름(orig)을 기준으로 이름 바꾸기를 기억할 수 있음
+  edit.orig = tx && tx.src === 'ocr' ? tx.orig || tx.memo || '' : '';
+  edit.remember = true; // 이름을 바꾸면 기본으로 기억
   setSeg($('#typeSeg'), edit.type);
   drawCatPick($('#catPick'), edit.type, edit.cat, (c) => (edit.cat = c));
   $('#amountInput').value = tx ? won(tx.amount) : '';
@@ -289,6 +297,8 @@ function openTx(tx, presetDate) {
   $('#payInput').value = tx && tx.pay !== '자동' ? tx.pay : '카드';
   $('#memoInput').value = tx ? tx.memo || '' : '';
   $('#delTx').hidden = !tx;
+  $('#memoRemember').checked = edit.remember;
+  updateMemoToggle();
   openSheet($('#sheet'));
   if (!tx) setTimeout(() => $('#amountInput').focus(), 300);
 }
@@ -297,6 +307,17 @@ $('#typeSeg').addEventListener('click', (e) => {
   edit.type = t; edit.cat = db.cats[t][0]?.id; setSeg($('#typeSeg'), t);
   drawCatPick($('#catPick'), t, edit.cat, (c) => (edit.cat = c));
 });
+function updateMemoToggle() {
+  const name = $('#memoInput').value.trim();
+  const show = !!edit.orig && !!name && name !== edit.orig;
+  $('#memoToggle').hidden = !show;
+  if (show) {
+    $('#memoToggleText').textContent = `다음에도 "${name}"(으)로`;
+    $('#memoOrig').textContent = `원래: ${edit.orig}`;
+  }
+}
+$('#memoInput').addEventListener('input', updateMemoToggle);
+$('#memoRemember').addEventListener('change', (e) => (edit.remember = e.target.checked));
 fmtInput($('#amountInput'));
 $('#fab').onclick = () => openTx(null, view.tab === 'cal' ? view.selDay : null);
 $('#saveTx').onclick = () => {
@@ -305,8 +326,12 @@ $('#saveTx').onclick = () => {
   if (!edit.cat) return toast('카테고리를 선택하세요');
   const date = $('#dateInput').value || ymd(new Date());
   const data = { type: edit.type, amount, cat: edit.cat, date, pay: $('#payInput').value, memo: $('#memoInput').value.trim() };
-  if (edit.id) Object.assign(db.txs.find((t) => t.id === edit.id), data);
-  else db.txs.push({ id: uid(), ts: Date.now(), ...data });
+  if (edit.id) {
+    const tx = db.txs.find((t) => t.id === edit.id);
+    if (edit.orig) data.orig = edit.orig;
+    Object.assign(tx, data);
+    if (edit.orig) applyAlias(edit.orig, data.memo, edit.remember, tx.id);
+  } else db.txs.push({ id: uid(), ts: Date.now(), ...data });
   save(); closeSheets();
   const [y, m] = date.split('-').map(Number);
   if (y !== view.y || m - 1 !== view.m) { view.y = y; view.m = m - 1; }
@@ -324,6 +349,15 @@ document.addEventListener('click', (e) => {
 });
 
 /* ===== 설정 동작 ===== */
+function origName(k) {
+  const t = db.txs.find((x) => x.src === 'ocr' && nkey(x.orig || '') === k);
+  return t ? t.orig : k;
+}
+$('#aliasList').addEventListener('click', (e) => {
+  const k = e.target.dataset.alias; if (k == null) return;
+  if (!confirm(`"${origName(k)}" 이름 바꾸기를 삭제할까요? (이미 바뀐 내역은 그대로예요)`)) return;
+  delete db.aliases[k]; save(); renderSettings();
+});
 fmtInput($('#budgetInput'));
 $('#saveBudget').onclick = () => { db.budget = parseNum($('#budgetInput').value); save(); toast(db.budget ? '예산을 저장했어요' : '예산을 해제했어요'); };
 $('#catSeg').addEventListener('click', (e) => {
@@ -439,8 +473,31 @@ function initReminder() {
 }
 
 /* ===== 시작 ===== */
+/* 이름 바꾸기 기억: 원래 인식 이름 → 바꾼 이름 */
+function applyAlias(orig, name, remember, exceptId) {
+  const k = nkey(orig);
+  if (!k) return;
+  if (remember && name && name !== orig) {
+    const had = db.aliases[k];
+    db.aliases[k] = name;
+    if (db.learned) {
+      const tx = db.txs.find((t) => t.id === exceptId);
+      if (tx) db.learned[k] = tx.cat;
+    }
+    if (had !== name) {
+      const others = db.txs.filter((t) => t.id !== exceptId && t.src === 'ocr' && nkey(t.orig || t.memo) === k && t.memo !== name);
+      if (others.length && confirm(`기존 "${orig}" 내역 ${others.length}건도 "${name}"(으)로 바꿀까요?`)) {
+        others.forEach((t) => { t.orig = t.orig || t.memo; t.memo = name; });
+      }
+    }
+  } else if (db.aliases[k] && (!remember || name === orig)) {
+    delete db.aliases[k];
+  }
+}
+
 function migrate() {
   db.learned ||= {};
+  db.aliases ||= {};
   if (!db.v2) {
     if (!db.cats.expense.some((c) => c.id === 'send')) {
       const i = db.cats.expense.findIndex((c) => c.id === 'etc');

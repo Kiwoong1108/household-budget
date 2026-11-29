@@ -82,6 +82,10 @@
       <div class="row"><label class="switch"><input type="checkbox" id="remindOn"><span></span></label><span class="lbl" style="flex:1">알림 받기</span><input type="time" id="remindTime" value="21:00" style="width:130px"></div>
     </div>
     <div class="card">
+      <h3>이름 바꾸기 목록</h3>
+      <div id="aliasList"></div>
+    </div>
+    <div class="card">
       <h3>고정 지출/수입</h3>
       <p class="hint">매달 지정한 날짜에 자동으로 기록돼요.</p>
       <div id="recurList"></div>
@@ -119,6 +123,10 @@
   <div class="cat-pick" id="catPick"></div>
   <div class="row"><input type="date" id="dateInput"><select id="payInput"><option>카드</option><option>현금</option><option>계좌이체</option><option>기타</option></select></div>
   <input id="memoInput" placeholder="메모 (선택)" maxlength="40">
+  <div class="name-toggle" id="memoToggle" hidden>
+    <label class="switch sm"><input type="checkbox" id="memoRemember" checked><span></span></label>
+    <div><b id="memoToggleText"></b><small id="memoOrig"></small></div>
+  </div>
   <div class="row">
     <button class="btn danger" id="delTx" hidden>삭제</button>
     <button class="btn primary full" id="saveTx">저장</button>

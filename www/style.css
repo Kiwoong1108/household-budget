@@ -156,3 +156,22 @@ h3.sub{font-size:14px;color:var(--sub);margin:22px 2px 8px}
 .scan-foot .lbl{font-size:13px}
 .scan-foot input{flex:1}
 .scan-empty{text-align:center;color:var(--sub);padding:30px 0;font-size:14px;line-height:1.7}
+
+/* 이름 바꾸기 토글 */
+.name-toggle{display:flex;align-items:center;gap:10px;background:var(--card2);border-radius:12px;padding:8px 10px}
+.name-toggle b{display:block;font-size:13px;font-weight:600}
+.name-toggle small{display:block;font-size:11.5px;color:var(--sub)}
+.switch.sm{width:40px;height:24px}
+.switch.sm span:before{width:18px;height:18px}
+.switch.sm input:checked+span:before{transform:translateX(16px)}
+.sc-wrap{border-bottom:1px solid var(--line)}
+.sc-wrap .sc{border-bottom:0}
+.sc-wrap .name-toggle{margin:0 0 10px 30px;padding:6px 10px}
+.sc .mid small .orig{color:var(--acc)}
+.alias{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.alias:last-child{border-bottom:0}
+.alias .from{color:var(--sub);text-decoration:line-through;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alias .arr{color:var(--sub)}
+.alias b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alias button{color:var(--sub);font-size:17px;padding:0 6px}
+.name-toggle[hidden]{display:none}

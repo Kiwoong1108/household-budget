@@ -129,9 +129,11 @@
     // 겹치는 캡처(다른 이미지)에 같은 내역 → 한 번만 (같은 이미지 안의 똑같은 내역은 실제로 두 번 쓴 것)
     const dupBatch = items.some((x) => x.img !== imgId && (x.date || '') === (date || '') && x.type === r.type && x.amount === r.amount && RP.norm(x.title) === RP.norm(r.title));
     if (dupBatch && r.amount) return;
-    const dupDb = date && db.txs.some((t) => key(t.date) === key(date) || (t.date === date && t.type === r.type && t.amount === r.amount && RP.norm(t.memo || '') === RP.norm(r.title)));
+    const dupDb = date && db.txs.some((t) => t.date === date && t.type === r.type && t.amount === r.amount && (RP.norm(t.orig || t.memo || '') === RP.norm(r.title) || RP.norm(t.memo || '') === RP.norm(r.title)));
+    const orig = r.title;
+    const alias = (db.aliases || {})[RP.norm(orig)];
     items.push({
-      ...r, date, img: imgId, dup: !!dupDb,
+      ...r, title: alias || orig, orig, remember: true, date, img: imgId, dup: !!dupDb,
       on: r.kind !== 'move' && !dupDb && r.amount > 0,
     });
   }
@@ -151,12 +153,17 @@
       if (x.dup) tags.push('<span class="tag w">이미 있음</span>');
       if (x.warn) tags.push(`<span class="tag w">${esc(x.warn)}</span>`);
       const d = x.date ? `${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8))} · ` : '';
-      return `<div class="sc ${x.on ? '' : 'off'}" data-i="${i}">
+      const renamed = x.title.trim() && x.title.trim() !== x.orig;
+      return `<div class="sc-wrap" data-i="${i}"><div class="sc ${x.on ? '' : 'off'}" data-i="${i}">
         <input type="checkbox" class="ck" ${x.on ? 'checked' : ''}>
         <div class="mid"><input class="t" value="${esc(x.title)}"><small>${tags.join('')}${d}${esc(x.sub)}</small></div>
         <select class="cat">${catOptions(x.type, x.cat)}</select>
         <div class="amt"><button class="sg ${x.type === 'income' ? 'inc' : ''}">${x.type === 'income' ? '+' : '−'}</button><input class="am" inputmode="numeric" value="${x.amount ? won(x.amount) : ''}" placeholder="금액"></div>
-      </div>`;
+      </div>
+      <div class="name-toggle" ${renamed ? '' : 'hidden'}>
+        <label class="switch sm"><input type="checkbox" class="rm" ${x.remember ? 'checked' : ''}><span></span></label>
+        <div><b class="rmt">다음에도 "${esc(x.title.trim())}"(으)로</b><small>원래: ${esc(x.orig)}</small></div>
+      </div></div>`;
     }).join('');
   }
   function updateSaveBtn() {
@@ -170,7 +177,13 @@
   $('#scanList').addEventListener('input', (e) => {
     const row = e.target.closest('.sc'); if (!row) return;
     const x = items[row.dataset.i];
-    if (e.target.classList.contains('t')) x.title = e.target.value;
+    if (e.target.classList.contains('t')) {
+      x.title = e.target.value;
+      const wrap = row.closest('.sc-wrap'), tg = wrap.querySelector('.name-toggle');
+      const name = x.title.trim();
+      tg.hidden = !(name && name !== x.orig);
+      wrap.querySelector('.rmt').textContent = `다음에도 "${name}"(으)로`;
+    }
     if (e.target.classList.contains('am')) {
       const n = parseNum(e.target.value); x.amount = n; e.target.value = n ? won(n) : '';
       if (n && !x.on && x.kind !== 'move' && !x.dup) { x.on = true; row.classList.remove('off'); row.querySelector('.ck').checked = true; }
@@ -179,6 +192,7 @@
     }
   });
   $('#scanList').addEventListener('change', (e) => {
+    if (e.target.classList.contains('rm')) { items[e.target.closest('.sc-wrap').dataset.i].remember = e.target.checked; return; }
     const row = e.target.closest('.sc'); if (!row) return;
     const x = items[row.dataset.i];
     if (e.target.classList.contains('ck')) { x.on = e.target.checked; row.classList.toggle('off', !x.on); updateSaveBtn(); }
@@ -186,7 +200,7 @@
   });
   $('#scanList').addEventListener('click', (e) => {
     if (!e.target.classList.contains('sg')) return;
-    const x = items[e.target.closest('.sc').dataset.i];
+    const x = items[e.target.closest('.sc-wrap').dataset.i];
     x.type = x.type === 'income' ? 'expense' : 'income';
     x.cat = x.type === 'income' ? 'ietc' : 'etc';
     if (x.kind === 'move') x.kind = x.type;
@@ -205,9 +219,14 @@
     const t0 = Date.now();
     chosen.forEach((x, i) => {
       const date = x.date || fallback;
-      db.txs.push({ id: uid(), ts: t0 + (chosen.length - i), /* 캡처 위쪽이 최신 */ type: x.type, amount: x.amount, cat: x.cat, date, pay: x.pay || '기타', memo: x.title.trim(), src: 'ocr' });
-      const k = RP.norm(x.title);
+      const name = x.title.trim() || x.orig;
+      db.txs.push({ id: uid(), ts: t0 + (chosen.length - i), /* 캡처 위쪽이 최신 */ type: x.type, amount: x.amount, cat: x.cat, date, pay: x.pay || '기타', memo: name, orig: x.orig, src: 'ocr' });
+      const k = RP.norm(x.orig);
       if (k && x.kind !== 'move') db.learned[k] = x.cat; // 다음에 같은 가맹점은 이 카테고리로
+      // 이름 바꾸기 기억 (토글)
+      db.aliases ||= {};
+      if (name !== x.orig && x.remember) db.aliases[k] = name;
+      else if (db.aliases[k] && (name === x.orig || !x.remember)) delete db.aliases[k];
     });
     save();
     const last = chosen[chosen.length - 1].date || fallback;
