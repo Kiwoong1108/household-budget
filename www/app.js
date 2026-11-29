@@ -76,24 +76,24 @@ let view = { y: now.getFullYear(), m: now.getMonth(), tab: 'list', statType: 'ex
 const monthKey = () => `${view.y}-${pad(view.m + 1)}`;
 const monthTxs = () => db.txs.filter((t) => t.date.startsWith(monthKey()));
 
-/* ===== 고정 항목 자동 기록 ===== */
+/* ===== 고정 항목 자동 기록 (자동 기록 토글이 켜진 것만) ===== */
 function applyRecurs() {
   const today = new Date();
   let added = 0;
   db.recurs.forEach((r) => {
-    // 생성된 달부터 이번 달까지 확인
+    if (!r.auto || r.active === false) return;
     let [y, m] = (r.since || ymd(today).slice(0, 7)).split('-').map(Number);
     m -= 1;
     while (y < today.getFullYear() || (y === today.getFullYear() && m <= today.getMonth())) {
-      const key = `${y}-${pad(m + 1)}`;
-      const last = new Date(y, m + 1, 0).getDate();
-      const day = Math.min(r.day, last);
-      const date = `${key}-${pad(day)}`;
-      const due = new Date(y, m, day) <= today;
-      if (due && !(r.done || []).includes(key)) {
-        db.txs.push({ id: uid(), type: r.type, amount: r.amount, cat: r.cat, date, memo: r.memo, pay: '자동', recur: r.id });
-        r.done = [...(r.done || []), key];
-        added++;
+      if (r.cycle !== 'year' || m === (r.month ?? 0)) {
+        const key = r.cycle === 'year' ? String(y) : `${y}-${pad(m + 1)}`;
+        const day = Math.min(r.day, new Date(y, m + 1, 0).getDate());
+        const date = `${y}-${pad(m + 1)}-${pad(day)}`;
+        if (new Date(y, m, day) <= today && !(r.done || []).includes(key)) {
+          db.txs.push({ id: uid(), ts: Date.now(), type: r.type, amount: r.amount, cat: r.cat, date, memo: r.memo, pay: r.pay || '자동', recur: r.id });
+          r.done = [...(r.done || []), key];
+          added++;
+        }
       }
       m++; if (m > 11) { m = 0; y++; }
     }
@@ -227,12 +227,6 @@ function renderSettings() {
   const t = view.catType;
   $('#catChips').innerHTML = db.cats[t].map((c) =>
     `<span class="chip">${esc(c.emoji)} ${esc(c.name)}<button data-del="${c.id}" aria-label="삭제">×</button></span>`).join('');
-  $('#recurList').innerHTML = db.recurs.map((r) => {
-    const c = catOf(r.type, r.cat);
-    return `<button class="recur" data-rid="${r.id}"><span class="ic">${esc(c.emoji)}</span>
-      <span class="mid">${esc(r.memo || c.name)}<small>매달 ${r.day}일 · ${esc(c.name)}</small></span>
-      <b class="${r.type === 'income' ? 'inc' : ''}">${r.type === 'income' ? '+' : '-'}${won(r.amount)}</b></button>`;
-  }).join('') || '<p class="hint" style="margin:0 0 10px">등록된 고정 항목이 없어요.</p>';
 }
 
 function render() {
@@ -240,9 +234,10 @@ function render() {
   if (view.tab === 'list') renderList();
   if (view.tab === 'cal') renderCal();
   if (view.tab === 'stats') renderStats();
+  if (view.tab === 'fixed') renderFixed();
   if (view.tab === 'set') renderSettings();
   $('#fab').style.display = view.tab === 'set' ? 'none' : '';
-  $('.top').style.visibility = view.tab === 'set' ? 'hidden' : '';
+  $('.top').style.visibility = view.tab === 'set' || view.tab === 'fixed' ? 'hidden' : '';
 }
 
 /* ===== 탭 / 월 이동 ===== */
@@ -263,7 +258,7 @@ $('#nextMonth').onclick = () => shiftMonth(1);
 let sx = null, sy = null;
 $('main').addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
 $('main').addEventListener('touchend', (e) => {
-  if (sx === null || view.tab === 'set') return;
+  if (sx === null || view.tab === 'set' || view.tab === 'fixed') return;
   const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
   if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) shiftMonth(dx < 0 ? 1 : -1);
   sx = null;
@@ -319,7 +314,7 @@ function updateMemoToggle() {
 $('#memoInput').addEventListener('input', updateMemoToggle);
 $('#memoRemember').addEventListener('change', (e) => (edit.remember = e.target.checked));
 fmtInput($('#amountInput'));
-$('#fab').onclick = () => openTx(null, view.tab === 'cal' ? view.selDay : null);
+$('#fab').onclick = () => (view.tab === 'fixed' ? openFixed(null) : openTx(null, view.tab === 'cal' ? view.selDay : null));
 $('#saveTx').onclick = () => {
   const amount = parseNum($('#amountInput').value);
   if (!amount) return toast('금액을 입력하세요');
@@ -377,41 +372,6 @@ $('#addCat').onclick = () => {
   $('#newCatName').value = ''; $('#newCatEmoji').value = ''; save(); renderSettings(); toast('추가했어요');
 };
 
-// 고정 항목
-let rEdit = { id: null, type: 'expense', cat: null };
-function openRecur(r) {
-  rEdit = r ? { id: r.id, type: r.type, cat: r.cat } : { id: null, type: 'expense', cat: db.cats.expense[0]?.id };
-  setSeg($('#rTypeSeg'), rEdit.type);
-  drawCatPick($('#rCatPick'), rEdit.type, rEdit.cat, (c) => (rEdit.cat = c));
-  $('#rAmount').value = r ? won(r.amount) : '';
-  $('#rDay').value = r ? r.day : new Date().getDate();
-  $('#rMemo').value = r ? r.memo : '';
-  $('#rDel').hidden = !r;
-  openSheet($('#recurSheet'));
-}
-fmtInput($('#rAmount'));
-$('#rTypeSeg').addEventListener('click', (e) => {
-  const t = e.target.closest('button')?.dataset.t; if (!t) return;
-  rEdit.type = t; rEdit.cat = db.cats[t][0]?.id; setSeg($('#rTypeSeg'), t);
-  drawCatPick($('#rCatPick'), t, rEdit.cat, (c) => (rEdit.cat = c));
-});
-$('#addRecur').onclick = () => openRecur(null);
-$('#recurList').addEventListener('click', (e) => {
-  const b = e.target.closest('.recur'); if (b) openRecur(db.recurs.find((r) => r.id === b.dataset.rid));
-});
-$('#rSave').onclick = () => {
-  const amount = parseNum($('#rAmount').value); if (!amount) return toast('금액을 입력하세요');
-  const day = Math.min(31, Math.max(1, Number($('#rDay').value) || 1));
-  const data = { type: rEdit.type, cat: rEdit.cat, amount, day, memo: $('#rMemo').value.trim() };
-  if (rEdit.id) Object.assign(db.recurs.find((r) => r.id === rEdit.id), data);
-  else db.recurs.push({ id: uid(), since: ymd(new Date()).slice(0, 7), done: [], ...data });
-  save(); applyRecurs(); closeSheets(); render(); toast('저장했어요');
-};
-$('#rDel').onclick = () => {
-  if (!confirm('고정 항목을 삭제할까요? (이미 기록된 내역은 남아요)')) return;
-  db.recurs = db.recurs.filter((r) => r.id !== rEdit.id); save(); closeSheets(); render();
-};
-
 // 백업
 async function download(name, text, type) {
   if (NATIVE && P.Filesystem && P.Share) {
@@ -439,13 +399,13 @@ $('#importFile').onchange = async (e) => {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.txs)) throw 0;
     if (!confirm(`내역 ${d.txs.length}건을 불러옵니다. 현재 데이터는 덮어써져요.`)) return;
-    db = Object.assign({ budget: 0, recurs: [], cats: structuredClone(DEFAULT_CATS) }, d); save(); render(); toast('불러왔어요');
+    db = Object.assign({ budget: 0, recurs: [], cats: structuredClone(DEFAULT_CATS) }, d); db.v2 = d.v2; migrate(); save(); render(); toast('불러왔어요');
   } catch (err) { toast('올바른 백업 파일이 아니에요'); }
   e.target.value = '';
 };
 $('#resetAll').onclick = () => {
   if (!confirm('모든 내역·설정을 삭제할까요? 되돌릴 수 없어요.')) return;
-  db = { txs: [], budget: 0, recurs: [], cats: structuredClone(DEFAULT_CATS) }; save(); render(); toast('초기화했어요');
+  db = { txs: [], budget: 0, recurs: [], cats: structuredClone(DEFAULT_CATS) }; migrate(); save(); render(); toast('초기화했어요');
 };
 
 /* ===== 매일 기록 알림 (앱 전용) ===== */
@@ -498,6 +458,12 @@ function applyAlias(orig, name, remember, exceptId) {
 function migrate() {
   db.learned ||= {};
   db.aliases ||= {};
+  // 예전 고정 항목: 그때처럼 자동 기록 유지
+  db.recurs.forEach((r) => {
+    if (r.cycle) return;
+    r.cycle = 'month'; r.active = true; r.auto = true; r.pay ||= '카드';
+    r.start ||= (r.since || ymd(new Date()).slice(0, 7)) + '-01';
+  });
   if (!db.v2) {
     if (!db.cats.expense.some((c) => c.id === 'send')) {
       const i = db.cats.expense.findIndex((c) => c.id === 'etc');

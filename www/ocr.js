@@ -132,10 +132,15 @@
     const dupDb = date && db.txs.some((t) => t.date === date && t.type === r.type && t.amount === r.amount && (RP.norm(t.orig || t.memo || '') === RP.norm(r.title) || RP.norm(t.memo || '') === RP.norm(r.title)));
     const orig = r.title;
     const alias = (db.aliases || {})[RP.norm(orig)];
-    items.push({
+    const it = {
       ...r, title: alias || orig, orig, remember: true, date, img: imgId, dup: !!dupDb,
       on: r.kind !== 'move' && !dupDb && r.amount > 0,
-    });
+    };
+    // 고정 탭에 등록된 항목이면 연결, 아니면 구독 서비스로 보이면 등록 토글 제공
+    const f = r.kind !== 'move' && findFixed(it);
+    if (f) { it.fixedId = f.id; it.cat = f.cat; }
+    else if (r.type === 'expense' && r.kind !== 'move' && (isPresetFixed(it.title) || isPresetFixed(orig))) { it.canFix = true; it.makeFixed = false; }
+    items.push(it);
   }
 
   function catOptions(type, sel) {
@@ -150,6 +155,7 @@
       if (!db.cats[x.type].some((c) => c.id === x.cat)) x.cat = db.cats[x.type].find((c) => /etc/.test(c.id))?.id || db.cats[x.type][0].id;
       const tags = [];
       if (x.kind === 'move') tags.push('<span class="tag">충전·내 계좌 이동</span>');
+      if (x.fixedId) tags.push('<span class="tag fx-tag">📌 고정</span>');
       if (x.dup) tags.push('<span class="tag w">이미 있음</span>');
       if (x.warn) tags.push(`<span class="tag w">${esc(x.warn)}</span>`);
       const d = x.date ? `${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8))} · ` : '';
@@ -163,7 +169,11 @@
       <div class="name-toggle" ${renamed ? '' : 'hidden'}>
         <label class="switch sm"><input type="checkbox" class="rm" ${x.remember ? 'checked' : ''}><span></span></label>
         <div><b class="rmt">다음에도 "${esc(x.title.trim())}"(으)로</b><small>원래: ${esc(x.orig)}</small></div>
-      </div></div>`;
+      </div>
+      ${x.canFix ? `<div class="name-toggle">
+        <label class="switch sm"><input type="checkbox" class="mf" ${x.makeFixed ? 'checked' : ''}><span></span></label>
+        <div><b>📌 고정 지출로 등록</b><small>매월 ${x.date ? Number(x.date.slice(8)) : '?'}일 결제로 고정 탭에 추가</small></div>
+      </div>` : ''}</div>`;
     }).join('');
   }
   function updateSaveBtn() {
@@ -193,6 +203,7 @@
   });
   $('#scanList').addEventListener('change', (e) => {
     if (e.target.classList.contains('rm')) { items[e.target.closest('.sc-wrap').dataset.i].remember = e.target.checked; return; }
+    if (e.target.classList.contains('mf')) { items[e.target.closest('.sc-wrap').dataset.i].makeFixed = e.target.checked; return; }
     const row = e.target.closest('.sc'); if (!row) return;
     const x = items[row.dataset.i];
     if (e.target.classList.contains('ck')) { x.on = e.target.checked; row.classList.toggle('off', !x.on); updateSaveBtn(); }
@@ -220,7 +231,14 @@
     chosen.forEach((x, i) => {
       const date = x.date || fallback;
       const name = x.title.trim() || x.orig;
-      db.txs.push({ id: uid(), ts: t0 + (chosen.length - i), /* 캡처 위쪽이 최신 */ type: x.type, amount: x.amount, cat: x.cat, date, pay: x.pay || '기타', memo: name, orig: x.orig, src: 'ocr' });
+      let recur = x.fixedId;
+      if (x.canFix && x.makeFixed) {
+        const p = presetOf(name) || presetOf(x.orig) || {};
+        recur = uid();
+        db.recurs.push({ id: recur, type: 'expense', memo: name, emoji: p.emoji || '', amount: x.amount, cat: x.cat, cycle: 'month', month: 0,
+          day: Number(date.slice(8)), pay: x.pay === '기타' ? '카드' : x.pay, start: date, auto: false, active: true, since: date.slice(0, 7), done: [] });
+      }
+      db.txs.push({ id: uid(), ts: t0 + (chosen.length - i), /* 캡처 위쪽이 최신 */ type: x.type, amount: x.amount, cat: x.cat, date, pay: x.pay || '기타', memo: name, orig: x.orig, src: 'ocr', ...(recur ? { recur } : {}) });
       const k = RP.norm(x.orig);
       if (k && x.kind !== 'move') db.learned[k] = x.cat; // 다음에 같은 가맹점은 이 카테고리로
       // 이름 바꾸기 기억 (토글)
