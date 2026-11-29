@@ -1,9 +1,8 @@
 name: Android build
 
+# 웹으로 먼저 확인한 뒤 Actions 탭에서 [Run workflow]로만 빌드
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 permissions:
   contents: write
