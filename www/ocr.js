@@ -143,6 +143,7 @@
     items.push(it);
   }
 
+  const activeGoals = () => (db.goals || []).filter((g) => goalSaved(g) < g.target);
   function catOptions(type, sel) {
     return db.cats[type].map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.emoji)} ${esc(c.name)}</option>`).join('');
   }
@@ -170,6 +171,11 @@
         <label class="switch sm"><input type="checkbox" class="rm" ${x.remember ? 'checked' : ''}><span></span></label>
         <div><b class="rmt">다음에도 "${esc(x.title.trim())}"(으)로</b><small>원래: ${esc(x.orig)}</small></div>
       </div>
+      ${x.kind === 'move' && activeGoals().length ? `<div class="name-toggle goal-pick">
+        <span class="gp-ic">🎯</span>
+        <div><b>저축 목표에 넣기</b><small>내 계좌·적금으로 옮긴 돈이면 선택</small></div>
+        <select class="gsel"><option value="">안 넣음</option>${activeGoals().map((g) => `<option value="${g.id}" ${x.goal === g.id ? 'selected' : ''}>${esc(g.emoji || '🎯')} ${esc(g.name)}</option>`).join('')}</select>
+      </div>` : ''}
       ${x.canFix ? `<div class="name-toggle">
         <label class="switch sm"><input type="checkbox" class="mf" ${x.makeFixed ? 'checked' : ''}><span></span></label>
         <div><b>📌 고정 지출로 등록</b><small>매월 ${x.date ? Number(x.date.slice(8)) : '?'}일 결제로 고정 탭에 추가</small></div>
@@ -177,7 +183,7 @@
     }).join('');
   }
   function updateSaveBtn() {
-    const n = items.filter((x) => x.on).length;
+    const n = items.filter((x) => x.on || (x.goal && x.amount > 0)).length;
     const b = $('#scanSave');
     b.disabled = busy || !n;
     b.textContent = n ? `${n}건 추가하기` : '추가하기';
@@ -203,6 +209,7 @@
   });
   $('#scanList').addEventListener('change', (e) => {
     if (e.target.classList.contains('rm')) { items[e.target.closest('.sc-wrap').dataset.i].remember = e.target.checked; return; }
+    if (e.target.classList.contains('gsel')) { items[e.target.closest('.sc-wrap').dataset.i].goal = e.target.value; updateSaveBtn(); return; }
     if (e.target.classList.contains('mf')) { items[e.target.closest('.sc-wrap').dataset.i].makeFixed = e.target.checked; return; }
     const row = e.target.closest('.sc'); if (!row) return;
     const x = items[row.dataset.i];
@@ -225,7 +232,12 @@
   $('#scanSave').onclick = () => {
     const fallback = $('#scanDate').value || ymd(new Date());
     const chosen = items.filter((x) => x.on && x.amount > 0);
-    if (!chosen.length) return toast('추가할 항목을 선택하세요');
+    const toGoal = items.filter((x) => x.goal && x.amount > 0);
+    if (!chosen.length && !toGoal.length) return toast('추가할 항목을 선택하세요');
+    toGoal.forEach((x) => {
+      const g = (db.goals || []).find((y) => y.id === x.goal);
+      if (g) addGoalLog(g, x.amount, x.date || fallback, x.title.trim(), 'ocr');
+    });
     db.learned ||= {};
     const t0 = Date.now();
     chosen.forEach((x, i) => {
@@ -247,12 +259,12 @@
       else if (db.aliases[k] && (name === x.orig || !x.remember)) delete db.aliases[k];
     });
     save();
-    const last = chosen[chosen.length - 1].date || fallback;
+    const last = (chosen[chosen.length - 1] || toGoal[0]).date || fallback;
     const [y, m] = last.split('-').map(Number);
     view.y = y; view.m = m - 1;
     items = [];
     closeSheets(); render(); haptic('MEDIUM');
-    toast(`${chosen.length}건 추가했어요`);
+    toast(chosen.length ? `${chosen.length}건 추가했어요${toGoal.length ? ` · 저축 ${toGoal.length}건` : ''}` : `저축 목표에 ${toGoal.length}건 넣었어요`);
   };
 
   // 다른 앱에서 공유로 들어오는 경우 등을 위해 노출

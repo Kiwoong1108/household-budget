@@ -23,6 +23,7 @@
 <main>
   <!-- 내역 탭 -->
   <section class="tab active" id="tab-list">
+    <div class="today-card" id="todayCard" hidden></div>
     <div class="summary">
       <div><span>수입</span><b class="inc" id="sumInc">0</b></div>
       <div><span>지출</span><b class="exp" id="sumExp">0</b></div>
@@ -58,6 +59,13 @@
       <div class="donut-center"><span id="donutTitle">총 지출</span><b id="donutTotal">0</b></div>
     </div>
     <div id="catRank"></div>
+    <div id="expExtras">
+      <h3 class="sub">무지출 데이</h3>
+      <div class="nospend" id="noSpend"></div>
+      <div class="sub-row"><h3 class="sub">자주 가는 곳 TOP 5</h3>
+        <div class="seg small mini" id="topSeg"><button data-k="count" class="on">횟수</button><button data-k="sum">금액</button></div></div>
+      <div id="topPlaces"></div>
+    </div>
     <h3 class="sub">최근 6개월</h3>
     <div class="trend" id="trend"></div>
   </section>
@@ -67,6 +75,8 @@
     <div class="fx-sum" id="fxSum"></div>
     <h3 class="sub">다음 결제</h3>
     <div id="fxList"></div>
+    <div class="sub-row"><h3 class="sub">저축 목표</h3><button class="btn ghost-s" id="goalAdd">+ 목표</button></div>
+    <div id="goalList"></div>
     <details class="fx-ended" id="fxEndedBox" hidden><summary id="fxEndedTitle">해지한 항목</summary><div id="fxEnded"></div></details>
     <button class="btn ghost full fx-add" id="fxAdd">+ 고정 항목 추가</button>
   </section>
@@ -170,6 +180,36 @@
   </div>
 </div>
 
+<!-- 카테고리 예산 시트 -->
+<div class="sheet" id="catBudgetSheet">
+  <div class="grab"></div>
+  <h3 id="cbTitle">카테고리 예산</h3>
+  <p class="hint" id="cbHint"></p>
+  <div class="amount-row"><input id="cbAmount" inputmode="numeric" placeholder="0"><span>원</span></div>
+  <div class="row"><button class="btn danger" id="cbClear">예산 없애기</button><button class="btn primary full" id="cbSave">저장</button></div>
+</div>
+
+<!-- 저축 목표 시트 -->
+<div class="sheet" id="goalSheet">
+  <div class="grab"></div>
+  <h3 id="gTitle">저축 목표</h3>
+  <div class="row"><input id="gEmoji" class="emoji-in" maxlength="2" placeholder="🎯"><input id="gName" placeholder="목표 이름 (예: 여행, 노트북)" maxlength="20"></div>
+  <div class="amount-row"><input id="gTarget" inputmode="numeric" placeholder="목표 금액"><span>원</span></div>
+  <div class="row"><label class="lbl">목표일 (선택)</label><input type="date" id="gDue"></div>
+  <div id="gLogs"></div>
+  <div class="row"><button class="btn danger" id="gDel" hidden>삭제</button><button class="btn primary full" id="gSave">저장</button></div>
+</div>
+
+<!-- 적립 시트 -->
+<div class="sheet" id="depSheet">
+  <div class="grab"></div>
+  <h3 id="dTitle">적립</h3>
+  <div class="seg" id="dMode"><button data-m="in" class="on">모으기</button><button data-m="out">꺼내기</button></div>
+  <div class="amount-row"><input id="dAmount" inputmode="numeric" placeholder="0"><span>원</span></div>
+  <div class="row"><input type="date" id="dDate"><input id="dMemo" placeholder="메모 (선택)" maxlength="20"></div>
+  <button class="btn primary full" id="dSave">저장</button>
+</div>
+
 <!-- 캡처 인식 시트 -->
 <div class="sheet tall" id="scanSheet">
   <div class="grab"></div>
@@ -190,5 +230,6 @@
 <script src="parser.js"></script>
 <script src="ocr.js"></script>
 <script src="fixed.js"></script>
+<script src="insights.js"></script>
 </body>
 </html>

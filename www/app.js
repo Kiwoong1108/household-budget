@@ -128,6 +128,7 @@ function groupHTML(list) {
   }).join('');
 }
 function renderList() {
+  renderToday();
   const list = monthTxs();
   const inc = list.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
   const exp = list.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
@@ -157,6 +158,7 @@ function renderCal() {
   const last = new Date(view.y, view.m + 1, 0).getDate();
   const list = monthTxs();
   const todayStr = ymd(new Date());
+  const noSpendSet = new Set(noSpendDays(view.y, view.m));
   let html = '';
   for (let i = 0; i < first.getDay(); i++) html += '<div class="cal-cell other"></div>';
   for (let d = 1; d <= last; d++) {
@@ -165,8 +167,9 @@ function renderCal() {
     const inc = items.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
     const exp = items.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
     const short = (n) => (n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 0 : 1) + '만' : won(n));
+    const sprout = noSpendSet.has(ds) ? '<em class="sprout">🌱</em>' : '';
     html += `<button class="cal-cell ${ds === todayStr ? 'today' : ''} ${view.selDay === ds ? 'sel' : ''}" data-d="${ds}">
-      <span class="d">${d}</span>${inc ? `<small class="inc">+${short(inc)}</small>` : ''}${exp ? `<small class="exp">-${short(exp)}</small>` : ''}</button>`;
+      <span class="d">${d}</span>${sprout}${inc ? `<small class="inc">+${short(inc)}</small>` : ''}${exp ? `<small class="exp">-${short(exp)}</small>` : ''}</button>`;
   }
   $('#calGrid').innerHTML = html;
   const sel = view.selDay && view.selDay.startsWith(monthKey()) ? list.filter((t) => t.date === view.selDay) : [];
@@ -181,6 +184,8 @@ function renderStats() {
   const total = list.reduce((a, t) => a + t.amount, 0);
   const sums = {};
   list.forEach((t) => (sums[t.cat] = (sums[t.cat] || 0) + t.amount));
+  const cb = type === 'expense' ? db.catBudgets || {} : {};
+  Object.keys(cb).forEach((id) => { if (cb[id] && !(id in sums) && db.cats.expense.some((c) => c.id === id)) sums[id] = 0; });
   const rows = Object.entries(sums).sort((a, b) => b[1] - a[1]);
   $('#donutTitle').textContent = type === 'expense' ? '총 지출' : '총 수입';
   $('#donutTotal').textContent = won(total) + '원';
@@ -188,6 +193,7 @@ function renderStats() {
   const R = 80, C = 2 * Math.PI * R;
   let off = 0, svg = `<circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--card2)" stroke-width="26"/>`;
   rows.forEach(([, v], i) => {
+    if (!v) return;
     const len = (v / total) * C;
     svg += `<circle cx="100" cy="100" r="${R}" fill="none" stroke="${COLORS[i % COLORS.length]}" stroke-width="26"
       stroke-dasharray="${Math.max(0, len - 1.5)} ${C}" stroke-dashoffset="${-off}"/>`;
@@ -196,10 +202,20 @@ function renderStats() {
   $('#donut').innerHTML = svg;
   $('#catRank').innerHTML = rows.length ? rows.map(([id, v], i) => {
     const c = catOf(type, id);
-    return `<div class="rank"><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>
-      <span class="nm">${esc(c.emoji)} ${esc(c.name)}</span><span class="pc">${Math.round((v / total) * 100)}%</span>
-      <span class="vl">${won(v)}원</span></div>`;
+    const b = cb[id];
+    let bar = '';
+    if (b) {
+      const r = v / b, cls = r > 1 ? 'over' : r >= 0.8 ? 'warn' : '';
+      bar = `<div class="cb"><div class="bar"><i class="${cls}" style="width:${Math.min(100, r * 100)}%"></i></div>
+        <small class="${cls}">${won(v)} / ${won(b)} · ${r > 1 ? won(v - b) + '원 초과' : won(b - v) + '원 남음'}</small></div>`;
+    }
+    return `<div class="rank ${type === 'expense' ? 'tap' : ''}" data-cat="${id}"><div class="rank-top"><span class="dot" style="background:${v ? COLORS[i % COLORS.length] : 'var(--line)'}"></span>
+      <span class="nm">${esc(c.emoji)} ${esc(c.name)}</span><span class="pc">${total ? Math.round((v / total) * 100) : 0}%</span>
+      <span class="vl">${won(v)}원</span></div>${bar}</div>`;
   }).join('') : `<div class="empty" style="padding:20px 0">이번 달 ${type === 'expense' ? '지출' : '수입'} 내역이 없어요</div>`;
+
+  $('#expExtras').hidden = type !== 'expense';
+  if (type === 'expense') { renderNoSpend(); renderTopPlaces(); }
 
   // 6개월 추이
   const months = [];
@@ -473,7 +489,8 @@ function migrate() {
   }
 }
 
-(async () => {
+// 모든 스크립트(parser/ocr/fixed/insights)가 로드된 뒤 시작
+window.addEventListener('DOMContentLoaded', async () => {
   await loadNative();
   migrate();
   applyRecurs();
@@ -488,7 +505,7 @@ function migrate() {
     // 앱으로 돌아올 때 고정 항목 다시 확인
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { applyRecurs(); render(); } });
   }
-})();
+});
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

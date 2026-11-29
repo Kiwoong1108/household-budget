@@ -212,3 +212,61 @@ h3.sub{font-size:14px;color:var(--sub);margin:22px 2px 8px}
 #fixedSheet #fxPay{flex:1}
 #fixedSheet #fxMonth{width:auto}
 .tag.fx-tag{background:rgba(124,108,255,.18);color:var(--acc)}
+
+/* 오늘 쓸 수 있는 돈 */
+.today-card{background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.today-card[hidden]{display:none}
+.today-card .lb{font-size:12.5px;color:var(--sub)}
+.today-card>b{display:block;font-size:24px;margin:2px 0 8px}
+.today-card small{display:block;color:var(--sub);font-size:11.5px;margin-top:8px}
+.today-empty{width:100%;text-align:left;font-size:13.5px;color:var(--sub);padding:2px 0}
+.today-empty b{color:var(--text)}
+/* 카테고리 예산 */
+.rank{flex-direction:column;align-items:stretch;gap:6px}
+.rank-top{display:flex;align-items:center;gap:10px}
+.rank.tap{cursor:pointer}
+.rank.tap:active{background:var(--card2)}
+.cb .bar{height:6px}
+.cb small{display:block;font-size:11.5px;color:var(--sub);margin-top:4px;text-align:right}
+.cb small.warn{color:#ffb547}.cb small.over{color:var(--exp)}
+.bar i.warn{background:#ffb547}
+/* 무지출 */
+.nospend{display:flex;gap:8px}
+.nospend div{flex:1;background:var(--card);border-radius:14px;padding:12px 14px}
+.nospend span{display:block;font-size:12px;color:var(--sub)}
+.nospend b{display:block;font-size:22px;margin:2px 0;color:#3ecf8e}
+.nospend small{font-size:11.5px;color:var(--sub)}
+.cal-cell .sprout{font-style:normal;font-size:11px;line-height:1}
+/* TOP5 */
+.sub-row{display:flex;align-items:center;justify-content:space-between}
+.sub-row .sub{margin-bottom:8px}
+.seg.mini{margin:14px 0 0;padding:3px;width:120px}
+.seg.mini button{padding:4px;font-size:12px}
+.top-row{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:10px 14px;margin-bottom:6px}
+.top-row .no{width:16px;font-weight:700;color:var(--acc)}
+.top-row .ic{font-size:18px}
+.top-row .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-row .ct{color:var(--sub);font-size:13px}
+.top-row b{min-width:76px;text-align:right}
+/* 저축 목표 */
+.goal{background:var(--card);border-radius:16px;padding:14px;margin-bottom:8px;cursor:pointer}
+.g-top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.g-top .ic{width:40px;height:40px;border-radius:12px;background:var(--card2);display:grid;place-items:center;font-size:20px}
+.g-top .mid{flex:1;min-width:0}
+.g-top .mid b{display:block}
+.g-top .mid small{color:var(--sub);font-size:12px}
+.g-dep{padding:8px 12px;font-size:13px;background:var(--acc);color:#fff}
+.goal .bar{height:10px}
+.goal .bar i{background:linear-gradient(90deg,#3ecf8e,#33c5d6)}
+.g-num{display:flex;justify-content:space-between;font-size:12.5px;color:var(--sub);margin-top:6px}
+.g-num b{color:var(--text)}
+.goal.done .bar i{background:#ffb547}
+.goal-empty{background:var(--card);border-radius:16px;padding:18px;text-align:center;color:var(--sub);font-size:13.5px}
+.g-logs{background:var(--card2);border-radius:12px;padding:8px 12px;max-height:180px;overflow-y:auto}
+.g-logs>small{color:var(--sub);font-size:12px}
+.g-log{display:flex;align-items:center;gap:8px;font-size:13px;padding:5px 0}
+.g-log .m{flex:1;color:var(--sub);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.g-log button{color:var(--sub);padding:0 4px}
+.goal-pick .gp-ic{font-size:18px}
+.goal-pick>div{flex:1}
+.goal-pick select{width:auto;max-width:120px;padding:6px;font-size:12.5px}
