@@ -288,6 +288,11 @@ $('main').addEventListener('touchend', (e) => {
   if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) shiftMonth(dx < 0 ? 1 : -1);
   sx = null;
 }, { passive: true });
+// 통계: 지출/수입 전환
+$('#statSeg').addEventListener('click', (e) => {
+  const t = e.target.closest('button')?.dataset.t; if (!t || t === view.statType) return;
+  view.statType = t; setSeg($('#statSeg'), t); renderStats();
+});
 $('#searchInput').addEventListener('input', (e) => { view.q = e.target.value; renderList(); });
 
 /* ===== 입력 시트 ===== */
