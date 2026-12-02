@@ -143,6 +143,11 @@
     const f = r.kind !== 'move' && findFixed(it);
     if (f) { it.fixedId = f.id; it.cat = f.cat; }
     else if (r.type === 'expense' && r.kind !== 'move' && (isPresetFixed(it.title) || isPresetFixed(orig))) { it.canFix = true; it.makeFixed = false; }
+    it.catGuess = it.cat; it.catRemember = true;           // 카테고리를 바꾸면 "다음에도" 토글
+    const rv = (db.rvLearn || {})[RP.norm(orig)];          // 예비비로 기억해둔 가맹점
+    if (rv && r.type === 'expense' && (db.reserves || []).some((x) => x.id === rv)) it.reserve = rv;
+    // 결제수단 이름 (카드/계좌) — "카카오페이 머니 → 송금" 이면 앞부분
+    it.via = (r.sub || '').split('→')[0].trim();
     items.push(it);
   }
 
@@ -234,6 +239,8 @@
       const tags = [];
       if (x.kind === 'move') tags.push('<span class="tag">충전·내 계좌 이동</span>');
       if (x.fixedId) tags.push('<span class="tag fx-tag">📌 고정</span>');
+      const rvx = x.reserve && (db.reserves || []).find((y) => y.id === x.reserve);
+      if (rvx) tags.push(`<span class="tag rv-tag">${esc(rvx.emoji || '🧧')} 예비비·${esc(rvx.name)}</span>`);
       if (x.dup) tags.push('<span class="tag w">이미 있음</span>');
       if (x.warn) tags.push(`<span class="tag w">${esc(x.warn)}</span>`);
       if (role?.role === 'exp') tags.push(`<span class="tag st-tag">🤝 ${role.settle.people}명 정산 · 원래 ${won(x.amount)}</span>`);
@@ -258,6 +265,10 @@
         <div><b>저축 목표에 넣기</b><small>내 계좌·적금으로 옮긴 돈이면 선택</small></div>
         <select class="gsel"><option value="">안 넣음</option>${activeGoals().map((g) => `<option value="${g.id}" ${x.goal === g.id ? 'selected' : ''}>${esc(g.emoji || '🎯')} ${esc(g.name)}</option>`).join('')}</select>
       </div>` : ''}
+      <div class="name-toggle cat-tg" ${x.cat !== x.catGuess ? '' : 'hidden'}>
+        <label class="switch sm"><input type="checkbox" class="cr" ${x.catRemember ? 'checked' : ''}><span></span></label>
+        <div><b class="crt">다음에도 "${esc(x.title.trim())}"은(는) ${esc(catOf(x.type, x.cat).name)}(으)로</b><small>캡처할 때 자동으로 분류해요</small></div>
+      </div>
       ${x.canFix ? `<div class="name-toggle">
         <label class="switch sm"><input type="checkbox" class="mf" ${x.makeFixed ? 'checked' : ''}><span></span></label>
         <div><b>📌 고정 지출로 등록</b><small>매월 ${x.date ? Number(x.date.slice(8)) : '?'}일 결제로 고정 탭에 추가</small></div>
@@ -294,11 +305,17 @@
   $('#scanList').addEventListener('change', (e) => {
     if (e.target.classList.contains('rm')) { items[e.target.closest('.sc-wrap').dataset.i].remember = e.target.checked; return; }
     if (e.target.classList.contains('gsel')) { items[e.target.closest('.sc-wrap').dataset.i].goal = e.target.value; updateSaveBtn(); return; }
+    if (e.target.classList.contains('cr')) { items[e.target.closest('.sc-wrap').dataset.i].catRemember = e.target.checked; return; }
     if (e.target.classList.contains('mf')) { items[e.target.closest('.sc-wrap').dataset.i].makeFixed = e.target.checked; return; }
     const row = e.target.closest('.sc'); if (!row) return;
     const x = items[row.dataset.i];
     if (e.target.classList.contains('ck')) { x.on = e.target.checked; row.classList.toggle('off', !x.on); updateSaveBtn(); }
-    if (e.target.classList.contains('cat')) x.cat = e.target.value;
+    if (e.target.classList.contains('cat')) {
+      x.cat = e.target.value;
+      const wrap = row.closest('.sc-wrap'), tg = wrap.querySelector('.cat-tg');
+      tg.hidden = x.cat === x.catGuess;
+      wrap.querySelector('.crt').textContent = `다음에도 "${x.title.trim()}"은(는) ${catOf(x.type, x.cat).name}(으)로`;
+    }
     if (e.target.classList.contains('am')) runSettle();
   });
   $('#scanList').addEventListener('click', (e) => {
@@ -350,9 +367,9 @@
         db.recurs.push({ id: recur, type: 'expense', memo: name, emoji: p.emoji || '', amount: x.amount, cat: x.cat, cycle: 'month', month: 0,
           day: Number(date.slice(8)), pay: x.pay === '기타' ? '카드' : x.pay, start: date, auto: false, active: true, since: date.slice(0, 7), done: [] });
       }
-      db.txs.push({ id: uid(), ts: t0 + (chosen.length - i), /* 캡처 위쪽이 최신 */ type: x.type, amount: x.settle ? Settle.cost(x.settle) : x.amount, ...(x.settle ? { settle: x.settle } : {}), cat: x.cat, date, pay: x.pay || '기타', memo: name, orig: x.orig, src: 'ocr', ...(recur ? { recur } : {}) });
+      db.txs.push({ id: uid(), ts: t0 + (chosen.length - i), /* 캡처 위쪽이 최신 */ type: x.type, amount: x.settle ? Settle.cost(x.settle) : x.amount, ...(x.settle ? { settle: x.settle } : {}), cat: x.cat, date, pay: x.pay || '기타', memo: name, orig: x.orig, src: 'ocr', ...(recur ? { recur } : {}), ...(x.via ? { via: x.via } : {}), ...(x.reserve && x.type === 'expense' ? { reserve: x.reserve } : {}) });
       const k = RP.norm(x.orig);
-      if (k && x.kind !== 'move') db.learned[k] = x.cat; // 다음에 같은 가맹점은 이 카테고리로
+      if (k && x.kind !== 'move' && x.cat !== x.catGuess && x.catRemember) db.learned[k] = x.cat; // 토글 켜고 바꾼 경우만 기억
       // 이름 바꾸기 기억 (토글)
       db.aliases ||= {};
       if (name !== x.orig && x.remember) db.aliases[k] = name;

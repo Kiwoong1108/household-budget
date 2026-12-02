@@ -72,7 +72,7 @@ function fmtInput(el) {
 
 /* ===== 상태 ===== */
 const now = new Date();
-let view = { y: now.getFullYear(), m: now.getMonth(), tab: 'list', statType: 'expense', catType: 'expense', selDay: null, q: '' };
+let view = { period: 'month', y: now.getFullYear(), m: now.getMonth(), tab: 'list', statType: 'expense', catType: 'expense', selDay: null, q: '' };
 const monthKey = () => `${view.y}-${pad(view.m + 1)}`;
 const monthTxs = () => db.txs.filter((t) => t.date.startsWith(monthKey()));
 
@@ -103,10 +103,14 @@ function applyRecurs() {
 
 /* ===== 렌더: 내역 ===== */
 function renderHeader() {
-  $('#monthLabel').textContent = `${view.y}년 ${view.m + 1}월`;
-  $('#monthPick').value = monthKey();
   const n = new Date();
-  $('#thisMonth').hidden = view.y === n.getFullYear() && view.m === n.getMonth();
+  const yearMode = view.tab === 'stats' && view.period === 'year';
+  $('#monthLabel').textContent = yearMode ? `${view.y}년` : `${view.y}년 ${view.m + 1}월`;
+  $('#monthPick').value = monthKey();
+  $('#monthPick').disabled = yearMode;
+  document.querySelector('.month-title .caret').hidden = yearMode;
+  $('#thisMonth').hidden = yearMode ? view.y === n.getFullYear() : view.y === n.getFullYear() && view.m === n.getMonth();
+  $('#thisMonth').textContent = yearMode ? '올해로' : '이번 달로';
 }
 function txRow(t) {
   const c = catOf(t.type, t.cat);
@@ -177,13 +181,15 @@ function renderCal() {
     const ds = `${monthKey()}-${pad(d)}`;
     const items = list.filter((t) => t.date === ds);
     const inc = items.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
-    const exp = items.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
+    const fx = items.filter((t) => t.type === 'expense' && isFixedTx(t)).reduce((a, t) => a + t.amount, 0);
+    const exp = items.filter((t) => t.type === 'expense' && !isFixedTx(t)).reduce((a, t) => a + t.amount, 0);
     const short = (n) => (n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 0 : 1) + '만' : won(n));
     const sprout = noSpendSet.has(ds) ? '<em class="sprout">🌱</em>' : '';
     html += `<button class="cal-cell ${ds === todayStr ? 'today' : ''} ${view.selDay === ds ? 'sel' : ''}" data-d="${ds}">
-      <span class="d">${d}</span>${sprout}${inc ? `<small class="inc">+${short(inc)}</small>` : ''}${exp ? `<small class="exp">-${short(exp)}</small>` : ''}</button>`;
+      <span class="d">${d}</span>${sprout}${inc ? `<small class="inc">+${short(inc)}</small>` : ''}${exp ? `<small class="exp">-${short(exp)}</small>` : ''}${fx ? `<small class="fx-c">-${short(fx)}</small>` : ''}</button>`;
   }
   $('#calGrid').innerHTML = html;
+  renderCalSum();
   const sel = view.selDay && view.selDay.startsWith(monthKey()) ? list.filter((t) => t.date === view.selDay) : [];
   $('#calDayList').innerHTML = view.selDay && view.selDay.startsWith(monthKey())
     ? (sel.length ? groupHTML(sel) : `<div class="empty" style="padding:24px 0">이 날은 내역이 없어요</div>`) : '';
@@ -191,12 +197,17 @@ function renderCal() {
 
 /* ===== 렌더: 통계 ===== */
 function renderStats() {
+  const yearMode = view.period === 'year';
+  $('#yearView').hidden = !yearMode; $('#monthView').hidden = yearMode;
+  if (yearMode) return renderYear();
   const type = view.statType;
   const list = monthTxs().filter((t) => t.type === type);
   const total = list.reduce((a, t) => a + t.amount, 0);
   const sums = {};
   list.forEach((t) => (sums[t.cat] = (sums[t.cat] || 0) + t.amount));
   const cb = type === 'expense' ? db.catBudgets || {} : {};
+  const bsum = {}; // 예산 비교용: 예비비 지출 제외
+  list.forEach((t) => { if (!isReserveTx(t)) bsum[t.cat] = (bsum[t.cat] || 0) + t.amount; });
   Object.keys(cb).forEach((id) => { if (cb[id] && !(id in sums) && db.cats.expense.some((c) => c.id === id)) sums[id] = 0; });
   const rows = Object.entries(sums).sort((a, b) => b[1] - a[1]);
   $('#donutTitle').textContent = type === 'expense' ? '총 지출' : '총 수입';
@@ -217,9 +228,10 @@ function renderStats() {
     const b = cb[id];
     let bar = '';
     if (b) {
-      const r = v / b, cls = r > 1 ? 'over' : r >= 0.8 ? 'warn' : '';
+      const bv = bsum[id] || 0;
+      const r = bv / b, cls = r > 1 ? 'over' : r >= 0.8 ? 'warn' : '';
       bar = `<div class="cb"><div class="bar"><i class="${cls}" style="width:${Math.min(100, r * 100)}%"></i></div>
-        <small class="${cls}">${won(v)} / ${won(b)} · ${r > 1 ? won(v - b) + '원 초과' : won(b - v) + '원 남음'}</small></div>`;
+        <small class="${cls}">${won(bv)} / ${won(b)} · ${r > 1 ? won(bv - b) + '원 초과' : won(b - bv) + '원 남음'}</small></div>`;
     }
     return `<div class="rank ${type === 'expense' ? 'tap' : ''}" data-cat="${id}"><div class="rank-top"><span class="dot" style="background:${v ? COLORS[i % COLORS.length] : 'var(--line)'}"></span>
       <span class="nm">${esc(c.emoji)} ${esc(c.name)}</span><span class="pc">${total ? Math.round((v / total) * 100) : 0}%</span>
@@ -276,6 +288,7 @@ document.querySelectorAll('.tabbar button').forEach((b) => b.addEventListener('c
   window.scrollTo(0, 0); render();
 }));
 function shiftMonth(d) {
+  if (view.tab === 'stats' && view.period === 'year') { view.y += d; render(); return; }
   view.m += d;
   if (view.m < 0) { view.m = 11; view.y--; } if (view.m > 11) { view.m = 0; view.y++; }
   view.selDay = null; render();
@@ -332,8 +345,10 @@ function openTx(tx, presetDate) {
   // 캡처로 들어온 내역은 원래 인식된 이름(orig)을 기준으로 이름 바꾸기를 기억할 수 있음
   edit.orig = tx && tx.src === 'ocr' ? tx.orig || tx.memo || '' : '';
   edit.remember = true; // 이름을 바꾸면 기본으로 기억
+  edit.cat0 = tx ? tx.cat : null; edit.catRemember = true;
+  edit.rv0 = tx?.reserve || ''; edit.rvRemember = true;
   setSeg($('#typeSeg'), edit.type);
-  drawCatPick($('#catPick'), edit.type, edit.cat, (c) => (edit.cat = c));
+  drawCatPick($('#catPick'), edit.type, edit.cat, (c) => { edit.cat = c; updateCatToggle(); });
   $('#amountInput').value = tx ? won(tx.amount) : '';
   $('#amountInput').disabled = false;
   const td = ymd(new Date());
@@ -344,13 +359,16 @@ function openTx(tx, presetDate) {
   renderSettleBox(tx);
   $('#memoRemember').checked = edit.remember;
   updateMemoToggle();
+  $('#catRemember').checked = true; $('#rvRemember').checked = true;
+  updateCatToggle(); renderRvPick();
   openSheet($('#sheet'));
   if (!tx) setTimeout(() => $('#amountInput').focus(), 300);
 }
 $('#typeSeg').addEventListener('click', (e) => {
   const t = e.target.closest('button')?.dataset.t; if (!t) return;
   edit.type = t; edit.cat = db.cats[t][0]?.id; setSeg($('#typeSeg'), t);
-  drawCatPick($('#catPick'), t, edit.cat, (c) => (edit.cat = c));
+  drawCatPick($('#catPick'), t, edit.cat, (c) => { edit.cat = c; updateCatToggle(); });
+  updateCatToggle(); renderRvPick();
 });
 /* 정산 정보 (내역 수정 화면) */
 function renderSettleBox(tx) {
@@ -401,7 +419,7 @@ function updateMemoToggle() {
     $('#memoOrig').textContent = `원래: ${edit.orig}`;
   }
 }
-$('#memoInput').addEventListener('input', updateMemoToggle);
+$('#memoInput').addEventListener('input', () => { updateMemoToggle(); updateCatToggle(); updateRvToggle(); });
 $('#memoRemember').addEventListener('change', (e) => (edit.remember = e.target.checked));
 fmtInput($('#amountInput'));
 $('#fab').onclick = () => (view.tab === 'fixed' ? openFixed(null) : openTx(null, view.tab === 'cal' ? view.selDay : null));
@@ -411,12 +429,16 @@ $('#saveTx').onclick = () => {
   if (!edit.cat) return toast('카테고리를 선택하세요');
   const date = $('#dateInput').value || ymd(new Date());
   const data = { type: edit.type, amount, cat: edit.cat, date, pay: $('#payInput').value, memo: $('#memoInput').value.trim() };
+  const rv = edit.type === 'expense' ? $('#rvSelect').value || '' : '';
+  let tx;
   if (edit.id) {
-    const tx = db.txs.find((t) => t.id === edit.id);
+    tx = db.txs.find((t) => t.id === edit.id);
     if (edit.orig) data.orig = edit.orig;
     Object.assign(tx, data);
     if (edit.orig) applyAlias(edit.orig, data.memo, edit.remember, tx.id);
-  } else db.txs.push({ id: uid(), ts: Date.now(), ...data });
+  } else { tx = { id: uid(), ts: Date.now(), ...data }; db.txs.push(tx); }
+  if (rv) tx.reserve = rv; else delete tx.reserve;
+  rememberChoices(tx, rv);
   save(); closeSheets();
   const [y, m] = date.split('-').map(Number);
   if (y !== view.y || m - 1 !== view.m) { view.y = y; view.m = m - 1; }

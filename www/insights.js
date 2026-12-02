@@ -29,10 +29,10 @@ function renderToday() {
   }
   const today = ymd(now);
   const last = new Date(view.y, view.m + 1, 0).getDate();
-  const fixed = fixedThisMonth(view.y, view.m);
+  const fixed = fixedThisMonth(view.y, view.m) + Math.round(reserveMonthly());
   // 하루 기본 예산 = (월 예산 − 고정 지출) ÷ 이번 달 일수
   const base = Math.max(0, Math.round((db.budget - fixed) / last));
-  const varExp = monthTxs().filter((t) => t.type === 'expense' && !isFixedTx(t));
+  const varExp = monthTxs().filter((t) => t.type === 'expense' && !isFixedTx(t) && !isReserveTx(t)); // 예비비 지출은 하루 예산에서 제외
   // 이월 = 기록 시작일(이번 달 1일 이후)부터 어제까지 (기본 예산 − 그날 쓴 돈)의 합. 초과하면 마이너스
   const first = firstTxDate();
   const monthStart = `${view.y}-${pad(view.m + 1)}-01`;
@@ -50,17 +50,17 @@ function renderToday() {
     <span class="lb">오늘 쓸 수 있는 돈 <em class="edit">✎ 예산 ${won(db.budget)}</em></span>
     <b class="${over ? 'exp' : ''}">${over ? won(-left) + '원 초과' : won(left) + '원 남음'}</b>
     <div class="bar"><i class="${over ? 'over' : ''}" style="width:${allow > 0 ? Math.min(100, (todaySpent / allow) * 100) : 100}%"></i></div>
-    <small>기본 ${won(base)}${carryTxt} · 오늘 ${won(todaySpent)}원 씀${fixed ? ` · 고정 지출 ${won(fixed)}원 제외` : ''}</small>`;
+    <small>기본 ${won(base)}${carryTxt} · 오늘 ${won(todaySpent)}원 씀${fixed ? ` · 고정·예비비 ${won(fixed)}원 제외` : ''}</small>`;
 }
 
 /* 오늘 카드 눌러서 월 예산 수정 */
 function budgetCalcText(v) {
   if (!v) return '예산을 정하면 하루에 쓸 돈을 계산해드려요.';
   const now = new Date();
-  const fixed = fixedThisMonth(now.getFullYear(), now.getMonth());
+  const fixed = fixedThisMonth(now.getFullYear(), now.getMonth()) + Math.round(reserveMonthly());
   const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const base = Math.max(0, Math.round((v - fixed) / days));
-  return fixed ? `고정 지출 ${won(fixed)}원 제외 → 하루 기본 ${won(base)}원 (${days}일 기준)` : `하루 기본 ${won(base)}원 (${days}일 기준)`;
+  return fixed ? `고정 지출·예비비 ${won(fixed)}원 제외 → 하루 기본 ${won(base)}원 (${days}일 기준)` : `하루 기본 ${won(base)}원 (${days}일 기준)`;
 }
 function openBudget() {
   $('#bsAmount').value = db.budget ? won(db.budget) : '';
@@ -109,7 +109,7 @@ function firstTxDate() {
 function noSpendDays(y, m) {
   const first = firstTxDate(); if (!first) return [];
   const today = ymd(new Date());
-  const spent = new Set(db.txs.filter((t) => t.type === 'expense' && !isFixedTx(t)).map((t) => t.date));
+  const spent = new Set(db.txs.filter((t) => t.type === 'expense' && !isFixedTx(t) && !isReserveTx(t)).map((t) => t.date));
   const out = [];
   const last = new Date(y, m + 1, 0).getDate();
   for (let d = 1; d <= last; d++) {
@@ -122,7 +122,7 @@ function noSpendDays(y, m) {
 }
 function noSpendStreak() {
   const first = firstTxDate(); if (!first) return 0;
-  const spent = new Set(db.txs.filter((t) => t.type === 'expense' && !isFixedTx(t)).map((t) => t.date));
+  const spent = new Set(db.txs.filter((t) => t.type === 'expense' && !isFixedTx(t) && !isReserveTx(t)).map((t) => t.date));
   let n = 0;
   const d = new Date();
   // 오늘 아직 안 썼으면 오늘부터, 썼으면 0

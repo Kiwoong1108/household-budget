@@ -322,3 +322,52 @@ input:disabled{opacity:.6}
 .nav-btn:hover{background:var(--card)}
 .this-month{position:absolute;right:max(14px,calc(50% - 266px));font-size:12px;padding:6px 10px;border-radius:14px;background:var(--card);color:var(--acc);font-weight:600}
 .this-month[hidden]{display:none}
+
+/* 연간 통계 */
+.seg.period{margin-bottom:10px}
+.yr-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.yr-sum div{background:var(--card);border-radius:14px;padding:12px 14px}
+.yr-sum span{display:block;font-size:12px;color:var(--sub)}
+.yr-sum b{font-size:18px}
+.yr-sum small{display:block;font-size:11px;color:var(--sub)}
+.sav{color:#3ecf8e}
+.sub .lg{font-weight:400;font-size:11px;margin-left:6px}
+.sub .lg i{font-style:normal;margin:0 2px 0 6px}
+.sub .lg i.sav{color:#3ecf8e}
+.yr-bars{display:flex;align-items:flex-end;gap:3px;height:170px;background:var(--card);border-radius:16px;padding:12px 8px 8px}
+.yr-bars .col{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;gap:4px;padding:0}
+.yr-bars .bars{flex:1;display:flex;align-items:flex-end;gap:1px;width:100%;justify-content:center}
+.yr-bars .bars i{width:30%;max-width:8px;border-radius:3px 3px 0 0;min-height:1px}
+.yr-bars small{font-size:10.5px;color:var(--sub)}
+.yr-bars .cur small{color:var(--text);font-weight:700}
+.yr-hint{margin:6px 2px 0;font-size:11.5px}
+.yc{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:9px 12px;margin-bottom:5px;font-size:13px}
+.yc .nm{width:78px;flex-shrink:0;white-space:nowrap;overflow:hidden}
+.yc .hb{flex:1;height:10px;background:var(--card2);border-radius:6px;overflow:hidden}
+.yc .hb i{display:block;height:100%;border-radius:6px}
+.yc b{min-width:76px;text-align:right}
+.yr-via{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:16px;padding:12px}
+.yr-via svg{width:120px;height:120px;transform:rotate(-90deg);flex-shrink:0}
+.yr-via>div{flex:1;min-width:0}
+.vr{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 0}
+.vr .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.vr .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vr .pc{color:var(--sub)}
+.vr b{min-width:64px;text-align:right}
+/* 달력 요약/범례 */
+.cal-sum{margin-bottom:8px}
+.cal-legend{display:flex;gap:12px;justify-content:flex-end;font-size:11px;margin:0 4px 2px}
+.fx-c{color:var(--acc)}
+.cal-cell small.fx-c{color:var(--acc)}
+/* 예비비 */
+.sub-y{font-weight:400;color:var(--sub);font-size:12px}
+.rv{display:block;width:100%;text-align:left;background:var(--card);border-radius:16px;padding:14px;margin-bottom:8px}
+.rv .g-top{margin-bottom:8px}
+.rv-amt{font-size:13px;color:var(--sub)}
+.rv .bar i{background:#ffb547}
+.rv .bar i.warn{background:#ff9466}
+.rv-on{margin-bottom:14px}
+.rv-pick{display:flex;align-items:center;gap:8px}
+.rv-pick[hidden]{display:none}
+.rv-pick select{flex:1}
+.tag.rv-tag{background:rgba(255,181,71,.18);color:#ffb547}
