@@ -178,7 +178,8 @@
   function manualOf(g) {
     const fb = $('#scanDate').value || ymd(new Date());
     const exps = g.expKeys.map((k) => { const x = itemOf(k); return { key: k, amount: x.amount, part: { id: uid(), type: 'expense', amount: x.amount, cat: x.cat, date: x.date || fb, pay: x.pay || '기타', memo: x.title.trim() || x.orig, orig: x.orig, src: 'ocr', ...(x.via ? { via: x.via } : {}) } }; });
-    const incs = g.incKeys.map((k) => { const x = itemOf(k); return { name: x.title.trim() || x.orig, amount: x.amount, date: x.date || fb }; });
+    const incs = g.incKeys.map((k) => { const x = itemOf(k); return { name: x.title.trim() || x.orig, amount: x.amount, date: x.date || fb,
+      ...(x.type === 'expense' ? { part: { id: uid(), type: 'expense', amount: x.amount, cat: x.cat, date: x.date || fb, pay: x.pay || '기타', memo: x.title.trim() || x.orig, orig: x.orig, src: 'ocr' } } : {}) }; });
     return Settle.manual(exps, incs, g.owedLeft);
   }
   function roles() { // 캡처 항목별 정산 역할
@@ -249,49 +250,42 @@
     renderSettle(); renderItems(); updateSaveBtn();
   });
 
-  /* ----- 🤝 직접 묶기 (캡처 확인 화면) ----- */
-  const pick = { on: false, sel: new Set() };
-  function pickSummary() {
-    const keys = [...pick.sel];
-    const exps = keys.filter((k) => itemOf(k).type === 'expense'), incs = keys.filter((k) => itemOf(k).type === 'income');
-    const X = exps.reduce((a, k) => a + itemOf(k).amount, 0), Y = incs.reduce((a, k) => a + itemOf(k).amount, 0);
-    return { exps, incs, X, Y, Z: parseNum($('#scanNbOwed').value) };
-  }
+  /* ----- 🤝 직접 묶기 (캡처 확인 화면): 💳 총 결제 / 💰 받은 돈 두 칸 ----- */
+  const pick = { on: false, pay: new Set(), recv: new Set(), bar: null };
+  const nbBar = () => (pick.bar ||= makeNbBar($('#scanNb'), $('#scanNbOwed')));
   function renderPickBar() {
-    const { exps, incs, X, Y, Z } = pickSummary();
-    $('#scanNbSum').innerHTML = !exps.length
-      ? '<b>① 내가 결제한 지출을 눌러주세요</b><small>여러 건이면 다 골라도 돼요</small>'
-      : `<b>지출 ${exps.length}건 ${won(X)} − 입금 ${incs.length}건 ${won(Y)}${Z ? ` − 받을 돈 ${won(Z)}` : ''}</b><small>${incs.length ? '' : '② 받은 입금을 눌러주세요 · '}→ 내 지출 <em>${won(Math.max(0, X - Y - Z))}원</em></small>`;
-    $('#scanNbDone').disabled = !(exps.length && (incs.length || Z));
+    const sum = (set) => [...set].reduce((a, k) => a + (itemOf(k).amount || 0), 0);
+    const owed = parseNum($('#scanNbOwed').value);
+    nbBar().show({ payAmt: sum(pick.pay), payN: pick.pay.size, recvAmt: sum(pick.recv), recvN: pick.recv.size, owed });
+    $('#scanNbDone').disabled = !(pick.pay.size && (pick.recv.size || owed));
   }
   function setPick(v) {
-    pick.on = v; pick.sel.clear(); $('#scanNbOwed').value = '';
+    pick.on = v; pick.pay.clear(); pick.recv.clear(); $('#scanNbOwed').value = '';
     $('#scanSheet').classList.toggle('nb-mode', v);
     $('#scanNb').hidden = !v; $('#scanPick').classList.toggle('on', v);
-    if (v) renderPickBar();
+    if (v) { nbBar().setSlot('pay'); renderPickBar(); }
     renderItems();
   }
   $('#scanPick').onclick = () => { if (!busy && items.length) setPick(!pick.on); };
   $('#scanNbCancel').onclick = () => setPick(false);
-  fmtInput($('#scanNbOwed'));
   $('#scanNbOwed').addEventListener('input', renderPickBar);
   $('#scanList').addEventListener('click', (e) => {
     if (!pick.on) return;
     const w = e.target.closest('.sc-wrap'); if (!w) return;
     e.preventDefault(); e.stopImmediatePropagation();
     const k = 's' + w.dataset.i, x = itemOf(k);
-    if (pick.sel.has(k)) pick.sel.delete(k);
+    if (pick.pay.has(k)) pick.pay.delete(k);
+    else if (pick.recv.has(k)) pick.recv.delete(k);
     else {
       if (roles()[k]) return toast('이미 정산에 묶인 줄이에요. 위 카드에서 먼저 풀어주세요');
       if (!x.amount) return toast('금액을 먼저 입력해주세요');
-      pick.sel.add(k);
+      // 입금은 항상 받은 돈, 지출은 지금 고른 칸으로
+      (x.type === 'income' || nbBar().slot === 'recv' ? pick.recv : pick.pay).add(k);
     }
-    w.classList.toggle('nb-sel', pick.sel.has(k));
-    renderPickBar();
+    renderItems(); renderPickBar();
   }, true);
   $('#scanNbDone').onclick = () => {
-    const { exps, incs, Z } = pickSummary();
-    // 자동 제안 중 겹치는 건 없애고 직접 묶은 걸 우선
+    const exps = [...pick.pay], incs = [...pick.recv], Z = parseNum($('#scanNbOwed').value);
     const used = new Set([...exps, ...incs]);
     sugs = sugs.filter((g) => g.kind === 'manual' ? true : !(used.has(g.exp.key) || (g.group || []).some((x) => used.has(x.key))));
     sugs.unshift({ id: 'm' + Date.now(), kind: 'manual', state: 'yes', expKeys: exps, incKeys: incs, owedLeft: Z });
@@ -325,10 +319,10 @@
       const d = x.date ? `${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8))} · ` : '';
       const renamed = x.title.trim() && x.title.trim() !== x.orig;
       const on = role ? role.role === 'exp' : x.on;
-      const picked = pick.on && pick.sel.has('s' + i);
+      const picked = !pick.on ? '' : pick.pay.has('s' + i) ? 'nb-pay' : pick.recv.has('s' + i) ? 'nb-recv' : '';
       const lock = role ? 'disabled' : '';
       const shown = role?.role === 'exp' ? Settle.cost(role.settle) : x.amount;
-      return `<div class="sc-wrap ${role ? 'st-' + role.role : ''} ${picked ? 'nb-sel' : ''}" data-i="${i}"><div class="sc ${on ? '' : 'off'}" data-i="${i}">
+      return `<div class="sc-wrap ${role ? 'st-' + role.role : ''} ${picked}" data-i="${i}" ${picked ? `data-nb="${picked === 'nb-pay' ? '결제' : '받음'}"` : ''}><div class="sc ${on ? '' : 'off'}" data-i="${i}">
         <input type="checkbox" class="ck" ${on ? 'checked' : ''} ${lock}>
         <div class="mid"><input class="t" value="${esc(x.title)}"><small>${tags.join('')}${d}${esc(x.sub)}</small></div>
         <select class="cat">${catOptions(x.type, x.cat)}</select>

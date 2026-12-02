@@ -44,7 +44,7 @@
       <button class="btn scan-btn" id="scanBtn">📷 캡처로 추가</button>
     </div>
     <input type="file" id="scanFile" accept="image/*" multiple hidden>
-    <div class="nb-hint" id="nbHint" hidden>🤝 <b>N빵 모드</b> · 내가 결제한 지출과 친구들한테 받은 입금을 눌러서 고르세요</div>
+    <div class="nb-hint" id="nbHint" hidden>🤝 <b>N빵 모드</b> · 아래에서 <b>💳 총 결제</b> / <b>💰 받은 돈</b> 칸을 고르고 내역을 눌러 담으세요</div>
     <div id="txList"></div>
   </section>
 
@@ -264,9 +264,12 @@
   <div id="scanStatus" class="scan-status"></div>
   <div class="scan-body"><div id="scanSettle"></div><div id="scanList"></div></div>
   <div class="nb-bar in-sheet" id="scanNb" hidden>
-    <div class="nb-sum" id="scanNbSum"></div>
-    <div class="row"><label class="lbl">아직 받을 돈</label><input id="scanNbOwed" inputmode="numeric" placeholder="다 받았으면 비워두세요"></div>
-    <div class="row"><button class="btn" id="scanNbCancel">취소</button><button class="btn primary full" id="scanNbDone" disabled>묶기</button></div>
+  <div class="nb-slots">
+    <button class="nb-slot pay on" data-slot="pay"><span>💳 총 결제</span><b class="v-pay">0원</b><small class="n-pay">지출을 눌러 담기</small></button>
+    <button class="nb-slot recv" data-slot="recv"><span>💰 받은 돈</span><b class="v-recv">0원</b><small class="n-recv">입금을 눌러 담기</small></button>
+  </div>
+  <div class="nb-row2"><label class="lbl">받을 돈</label><input id="scanNbOwed" inputmode="numeric" placeholder="다 받았으면 비움"><div class="nb-res">내 지출 <em class="v-res">0원</em></div></div>
+  <div class="nb-act"><span class="nb-tip"></span><button class="btn sm" id="scanNbCancel">취소</button><button class="btn primary sm" id="scanNbDone" disabled>묶기</button></div>
   </div>
   <div class="row scan-foot">
     <label class="lbl">날짜 없을 때</label><input type="date" id="scanDate">
@@ -279,9 +282,12 @@
 
 <!-- N빵 하단 바 -->
 <div class="nb-bar" id="nbBar" hidden>
-  <div class="nb-sum" id="nbSum"></div>
-  <div class="row"><label class="lbl">아직 받을 돈</label><input id="nbOwed" inputmode="numeric" placeholder="다 받았으면 비워두세요"></div>
-  <div class="row"><button class="btn" id="nbCancel">취소</button><button class="btn primary full" id="nbDone" disabled>정산 완료</button></div>
+  <div class="nb-slots">
+    <button class="nb-slot pay on" data-slot="pay"><span>💳 총 결제</span><b class="v-pay">0원</b><small class="n-pay">지출을 눌러 담기</small></button>
+    <button class="nb-slot recv" data-slot="recv"><span>💰 받은 돈</span><b class="v-recv">0원</b><small class="n-recv">입금을 눌러 담기</small></button>
+  </div>
+  <div class="nb-row2"><label class="lbl">받을 돈</label><input id="nbOwed" inputmode="numeric" placeholder="다 받았으면 비움"><div class="nb-res">내 지출 <em class="v-res">0원</em></div></div>
+  <div class="nb-act"><span class="nb-tip"></span><button class="btn sm" id="nbCancel">취소</button><button class="btn primary sm" id="nbDone" disabled>정산 완료</button></div>
 </div>
 
 <div class="toast" id="toast"></div>

@@ -25,7 +25,7 @@
     const sorted = exps.slice().sort((a, b) => b.amount - a.amount);
     const main = sorted[0];
     const left = Math.max(0, owedLeft || 0);
-    const received = incs.map((x) => ({ name: x.name, amount: x.amount, date: x.date }));
+    const received = incs.map((x) => ({ name: x.name, amount: x.amount, date: x.date, ...(x.part ? { part: x.part } : {}) }));
     return {
       main,
       settle: {

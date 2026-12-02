@@ -407,7 +407,7 @@ $('#settleBox').addEventListener('click', (e) => {
     tx.settle.status = 'done'; tx.settle.people = tx.settle.received.length + 1; tx.amount = Settle.cost(tx.settle);
   } else if (e.target.id === 'stUndo') {
     if (!confirm('정산을 풀까요? 받은 입금은 다시 수입으로 기록되고, 지출은 원래 금액으로 돌아가요.')) return;
-    tx.settle.received.forEach((r) => db.txs.push({ id: uid(), ts: Date.now(), type: 'income', amount: r.amount, cat: 'ietc', date: r.date, pay: '계좌이체', memo: r.name || '입금' }));
+    tx.settle.received.forEach((r) => db.txs.push(r.part ? { ...r.part } : { id: uid(), ts: Date.now(), type: 'income', amount: r.amount, cat: 'ietc', date: r.date, pay: '계좌이체', memo: r.name || '입금' }));
     // 직접 묶은 정산이면 같이 묶었던 다른 결제도 되살림
     (tx.settle.parts || []).forEach((p) => { const q = { ...p, id: p.id || uid() }; delete q.settle; db.txs.push(q); });
     tx.amount = tx.settle.mainAmount ?? tx.settle.total; delete tx.settle;
