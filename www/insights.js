@@ -29,19 +29,28 @@ function renderToday() {
   }
   const today = ymd(now);
   const last = new Date(view.y, view.m + 1, 0).getDate();
-  const daysLeft = last - now.getDate() + 1;
   const fixed = fixedThisMonth(view.y, view.m);
+  // 하루 기본 예산 = (월 예산 − 고정 지출) ÷ 이번 달 일수
+  const base = Math.max(0, Math.round((db.budget - fixed) / last));
   const varExp = monthTxs().filter((t) => t.type === 'expense' && !isFixedTx(t));
-  const before = varExp.filter((t) => t.date < today).reduce((a, t) => a + t.amount, 0);
+  // 이월 = 기록 시작일(이번 달 1일 이후)부터 어제까지 (기본 예산 − 그날 쓴 돈)의 합. 초과하면 마이너스
+  const first = firstTxDate();
+  const monthStart = `${view.y}-${pad(view.m + 1)}-01`;
+  const startDs = first && first > monthStart ? first : monthStart;
+  const startDay = startDs.slice(0, 7) === today.slice(0, 7) ? Number(startDs.slice(8)) : 1;
+  const pastDays = Math.max(0, now.getDate() - startDay);
+  const spentBefore = varExp.filter((t) => t.date < today && t.date >= startDs).reduce((a, t) => a + t.amount, 0);
+  const carry = base * pastDays - spentBefore;
   const todaySpent = varExp.filter((t) => t.date === today).reduce((a, t) => a + t.amount, 0);
-  const daily = Math.max(0, (db.budget - fixed - before) / daysLeft);
-  const left = daily - todaySpent;
+  const allow = base + carry;
+  const left = allow - todaySpent;
   const over = left < 0;
+  const carryTxt = carry > 0 ? ` + 이월 ${won(carry)}` : carry < 0 ? ` − 초과 ${won(-carry)}` : '';
   box.innerHTML = `
     <span class="lb">오늘 쓸 수 있는 돈</span>
     <b class="${over ? 'exp' : ''}">${over ? won(-left) + '원 초과' : won(left) + '원 남음'}</b>
-    <div class="bar"><i class="${over ? 'over' : ''}" style="width:${daily ? Math.min(100, (todaySpent / daily) * 100) : 100}%"></i></div>
-    <small>하루 예산 ${won(daily)}원 · 오늘 ${won(todaySpent)}원 씀 · 남은 ${daysLeft}일${fixed ? ` · 고정 지출 ${won(fixed)}원 제외` : ''}</small>`;
+    <div class="bar"><i class="${over ? 'over' : ''}" style="width:${allow > 0 ? Math.min(100, (todaySpent / allow) * 100) : 100}%"></i></div>
+    <small>기본 ${won(base)}${carryTxt} · 오늘 ${won(todaySpent)}원 씀${fixed ? ` · 고정 지출 ${won(fixed)}원 제외` : ''}</small>`;
 }
 
 /* ----- 2. 통계: 카테고리 예산 ----- */
