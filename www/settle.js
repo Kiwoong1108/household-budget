@@ -10,13 +10,30 @@
   const near = (a, b) => Math.abs(a - b) <= tol(b);
 
   // 내가 실제로 부담하는 돈 = 총액 − 받은 돈 − (아직 받을 돈)
+  function owed(s) {
+    if (s.status !== 'pending') return 0;
+    if (s.manual) return Math.max(0, s.owedLeft || 0); // 직접 묶은 정산: 받을 돈을 직접 입력
+    return Math.max(0, s.people - 1 - s.received.length) * s.per;
+  }
   function cost(s) {
     const got = s.received.reduce((a, r) => a + r.amount, 0);
-    const owed = s.status === 'pending' ? Math.max(0, s.people - 1 - s.received.length) * s.per : 0;
-    return Math.max(0, s.total - got - owed);
+    return Math.max(0, s.total - got - owed(s));
   }
-  function owed(s) {
-    return s.status === 'pending' ? Math.max(0, s.people - 1 - s.received.length) * s.per : 0;
+  // 직접 고른 지출들 + 입금들 → 정산 데이터
+  // exps: [{ amount, part }] (part = 원래 내역 정보, 정산 풀 때 되살림), incs: [{ name, amount, date }]
+  function manual(exps, incs, owedLeft = 0) {
+    const sorted = exps.slice().sort((a, b) => b.amount - a.amount);
+    const main = sorted[0];
+    const left = Math.max(0, owedLeft || 0);
+    const received = incs.map((x) => ({ name: x.name, amount: x.amount, date: x.date }));
+    return {
+      main,
+      settle: {
+        manual: true, total: exps.reduce((a, e) => a + e.amount, 0), received, owedLeft: left, per: 0,
+        people: received.length + 1, status: left > 0 ? 'pending' : 'done',
+        mainAmount: main.amount, parts: sorted.slice(1).map((e) => ({ ...e.part })),
+      },
+    };
   }
 
   /* entries: [{ key, type, amount, date, name, kind }] (캡처 항목 + 최근 저장 내역)
@@ -82,7 +99,7 @@
     return { take, settle };
   }
 
-  const api = { detect, resolve, cost, owed, tol };
+  const api = { detect, resolve, cost, owed, tol, manual };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Settle = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

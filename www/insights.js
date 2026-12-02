@@ -47,7 +47,7 @@ function renderToday() {
   const over = left < 0;
   const carryTxt = carry > 0 ? ` + 이월 ${won(carry)}` : carry < 0 ? ` − 초과 ${won(-carry)}` : '';
   box.innerHTML = `
-    <span class="lb">오늘 쓸 수 있는 돈 <em class="edit">✎ 예산 ${won(db.budget)}</em></span>
+    <span class="lb"><span>${now.getMonth() + 1}월 ${now.getDate()}일 (${WEEK[now.getDay()]}) 쓸 수 있는 돈</span><em class="edit">✎ 예산 ${won(db.budget)}</em></span>
     <b class="${over ? 'exp' : ''}">${over ? won(-left) + '원 초과' : won(left) + '원 남음'}</b>
     <div class="bar"><i class="${over ? 'over' : ''}" style="width:${allow > 0 ? Math.min(100, (todaySpent / allow) * 100) : 100}%"></i></div>
     <small>기본 ${won(base)}${carryTxt} · 오늘 ${won(todaySpent)}원 씀${fixed ? ` · 고정·예비비 ${won(fixed)}원 제외` : ''}</small>`;

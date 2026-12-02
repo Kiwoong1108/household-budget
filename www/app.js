@@ -382,10 +382,11 @@ function renderSettleBox(tx) {
   }
   const rec = s.received.map((r) => `<div class="st-r"><span>${esc(r.name || '입금')}</span><small>${r.date.slice(5).replace('-', '/')}</small><b>+${won(r.amount)}</b></div>`).join('');
   box.innerHTML = `<div class="st-box">
-    <div class="st-h"><b>🤝 ${s.people}명 정산</b><span>${s.status === 'pending' ? `받을 돈 ${won(Settle.owed(s))}원` : '정산 완료'}</span></div>
-    <div class="st-r tot"><span>총 결제</span><b>${won(s.total)}</b></div>
+    <div class="st-h"><b>🤝 ${s.manual ? `N빵 정산 · ${s.people}명` : `${s.people}명 정산`}</b><span>${s.status === 'pending' ? `받을 돈 ${won(Settle.owed(s))}원` : '정산 완료'}</span></div>
+    <div class="st-r tot"><span>총 결제${(s.parts || []).length ? ` (${s.parts.length + 1}건)` : ''}</span><b>${won(s.total)}</b></div>
+    ${(s.parts || []).map((p) => `<div class="st-r"><span class="muted">└ ${esc(p.memo || '지출')}</span><small>${p.date.slice(5).replace('-', '/')}</small><b class="muted">${won(p.amount)}</b></div>`).join('')}
     ${rec}
-    ${s.status === 'pending' ? `<div class="st-r"><span>아직 안 보냄 ${s.people - 1 - s.received.length}명</span><b class="muted">${won(Settle.owed(s))}</b></div>` : ''}
+    ${s.status === 'pending' ? `<div class="st-r"><span>${s.manual ? '아직 안 받은 돈' : `아직 안 보냄 ${s.people - 1 - s.received.length}명`}</span><b class="muted">${won(Settle.owed(s))}</b></div>` : ''}
     <div class="st-r me"><span>내가 낸 돈</span><b>${won(Settle.cost(s))}</b></div>
     <div class="row">${s.status === 'pending' ? '<button class="btn ghost-s" id="stClose">남은 돈 안 받기 (완료)</button>' : ''}<button class="btn ghost-s" id="stUndo">정산 풀기</button></div>
   </div>`;
@@ -402,11 +403,14 @@ $('#settleBox').addEventListener('click', (e) => {
     toast(`받을 돈 ${won(Settle.owed(tx.settle))}원 · 입금이 캡처되면 자동으로 채워져요`);
   } else if (e.target.id === 'stClose') {
     if (!confirm('남은 사람에게 안 받고 정산을 끝낼까요? 못 받은 만큼 내 지출로 잡혀요.')) return;
+    if (tx.settle.manual) tx.settle.owedLeft = 0;
     tx.settle.status = 'done'; tx.settle.people = tx.settle.received.length + 1; tx.amount = Settle.cost(tx.settle);
   } else if (e.target.id === 'stUndo') {
     if (!confirm('정산을 풀까요? 받은 입금은 다시 수입으로 기록되고, 지출은 원래 금액으로 돌아가요.')) return;
     tx.settle.received.forEach((r) => db.txs.push({ id: uid(), ts: Date.now(), type: 'income', amount: r.amount, cat: 'ietc', date: r.date, pay: '계좌이체', memo: r.name || '입금' }));
-    tx.amount = tx.settle.total; delete tx.settle;
+    // 직접 묶은 정산이면 같이 묶었던 다른 결제도 되살림
+    (tx.settle.parts || []).forEach((p) => { const q = { ...p, id: p.id || uid() }; delete q.settle; db.txs.push(q); });
+    tx.amount = tx.settle.mainAmount ?? tx.settle.total; delete tx.settle;
   } else return;
   save(); render(); $('#amountInput').value = won(tx.amount); $('#amountInput').disabled = !!tx.settle; renderSettleBox(tx);
 });

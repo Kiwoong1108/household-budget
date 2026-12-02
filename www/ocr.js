@@ -38,6 +38,7 @@
 
   /* --- Tesseract (웹·iOS) --- */
   let tessWorker = null;
+  let tessProgress = () => {}; // 지금 진행 중인 단계의 진행률 표시 함수 (워커는 한 번만 만들어서 매번 바꿔 끼움)
   function loadScript(src) {
     return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
   }
@@ -45,7 +46,7 @@
     if (tessWorker) return tessWorker;
     if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js');
     tessWorker = await Tesseract.createWorker('kor+eng', 1, {
-      logger: (m) => { if (m.status && m.progress != null) onProgress(m); },
+      logger: (m) => { if (m.status && m.progress != null) tessProgress(m); },
     });
     await tessWorker.setParameters({ tessedit_pageseg_mode: '11' });
     return tessWorker;
@@ -74,6 +75,7 @@
     return { canvas: c, scale };
   }
   async function recognizeTess(img, onProgress, mode) {
+    tessProgress = onProgress;
     const w = await getTess(onProgress);
     const { canvas, scale } = preprocess(img, mode);
     const { data } = await w.recognize(canvas, {}, { blocks: true, text: false });
@@ -90,7 +92,7 @@
     if (!files.length || busy) return;
     busy = true;
     $('#scanSave').disabled = true;
-    if (!$('#scanSheet').classList.contains('on')) { items = []; sugs = []; sugMemo = {}; $('#scanSettle').innerHTML = ''; $('#scanDate').value = ymd(new Date()); openSheet($('#scanSheet')); }
+    if (!$('#scanSheet').classList.contains('on')) { items = []; sugs = []; sugMemo = {}; if (pick.on) setPick(false); $('#scanSettle').innerHTML = ''; $('#scanDate').value = ymd(new Date()); openSheet($('#scanSheet')); }
     renderItems();
     const learned = db.learned || {};
     try {
@@ -155,24 +157,39 @@
   function runSettle() {
     const fb = $('#scanDate').value || ymd(new Date());
     const from = (() => { const d = new Date(); d.setDate(d.getDate() - 30); return ymd(d); })();
+    const manualSugs = sugs.filter((g) => g.kind === 'manual');
+    const bound = new Set(manualSugs.flatMap((g) => [...g.expKeys, ...g.incKeys]));
     const entries = [];
     items.forEach((x, i) => {
-      if (x.dup || !x.amount) return;
+      if (x.dup || !x.amount || bound.has('s' + i)) return;
       entries.push({ key: 's' + i, type: x.type, amount: x.amount, date: x.date || fb, name: x.title.trim() || x.orig, kind: x.kind, cat: x.cat });
     });
     db.txs.forEach((t) => {
       if (t.date < from || t.settle?.status === 'done' || t.settledInto) return;
       entries.push({ key: 'd' + t.id, type: t.type, amount: t.settle ? t.settle.total : t.amount, date: t.date, name: t.memo, kind: t.recur ? 'move' : t.type, cat: t.cat, settled: !!t.settle });
     });
-    const pendings = db.txs.filter((t) => t.settle?.status === 'pending' && t.date >= from)
+    const pendings = db.txs.filter((t) => t.settle?.status === 'pending' && !t.settle.manual && t.date >= from)
       .map((t) => ({ key: 'd' + t.id, date: t.date, name: t.memo, settle: t.settle }));
-    sugs = Settle.detect(entries, pendings).map((g) => Object.assign(g, sugMemo[g.id] || {}));
+    sugs = [...manualSugs, ...Settle.detect(entries, pendings).map((g) => Object.assign(g, sugMemo[g.id] || {}))];
     renderSettle(); renderItems(); updateSaveBtn();
   }
   function itemOf(key) { return key[0] === 's' ? items[Number(key.slice(1))] : null; }
+  // 직접 묶은 정산 → Settle.manual 결과
+  function manualOf(g) {
+    const fb = $('#scanDate').value || ymd(new Date());
+    const exps = g.expKeys.map((k) => { const x = itemOf(k); return { key: k, amount: x.amount, part: { id: uid(), type: 'expense', amount: x.amount, cat: x.cat, date: x.date || fb, pay: x.pay || '기타', memo: x.title.trim() || x.orig, orig: x.orig, src: 'ocr', ...(x.via ? { via: x.via } : {}) } }; });
+    const incs = g.incKeys.map((k) => { const x = itemOf(k); return { name: x.title.trim() || x.orig, amount: x.amount, date: x.date || fb }; });
+    return Settle.manual(exps, incs, g.owedLeft);
+  }
   function roles() { // 캡처 항목별 정산 역할
     const r = {};
-    sugs.filter((g) => g.state === 'yes').forEach((g) => {
+    sugs.filter((g) => g.kind === 'manual').forEach((g) => {
+      const m = manualOf(g);
+      r[m.main.key] = { role: 'exp', settle: m.settle };
+      g.expKeys.filter((k) => k !== m.main.key).forEach((k) => (r[k] = { role: 'part', name: itemOf(m.main.key).title }));
+      g.incKeys.forEach((k) => (r[k] = { role: 'inc', name: itemOf(m.main.key).title }));
+    });
+    sugs.filter((g) => g.state === 'yes' && g.kind !== 'manual').forEach((g) => {
       const { take, settle } = Settle.resolve(g);
       if (g.exp.key[0] === 's') r[g.exp.key] = { role: 'exp', settle };
       take.forEach((x) => { if (x.key[0] === 's') r[x.key] = { role: 'inc', name: g.exp.name }; });
@@ -186,6 +203,14 @@
   }
   function renderSettle() {
     $('#scanSettle').innerHTML = sugs.map((g) => {
+      if (g.kind === 'manual') {
+        const m = manualOf(g), st = m.settle;
+        return `<div class="st-card yes" data-sid="${g.id}">
+          <b>🤝 직접 묶은 정산 · ${esc(itemOf(m.main.key).title)}${g.expKeys.length > 1 ? ` 외 ${g.expKeys.length - 1}건` : ''}</b>
+          <small>지출 ${won(st.total)} − 입금 ${g.incKeys.length}건 ${won(st.received.reduce((a, r) => a + r.amount, 0))}${st.owedLeft ? ` − 받을 돈 ${won(st.owedLeft)}` : ''}</small>
+          <small class="st-res">→ 내 지출 ${won(Settle.cost(st))}원${st.status === 'pending' ? ' · 정산 중' : ''}</small>
+          <div class="st-act"><span class="ok">✓ 묶었어요</span><button class="btn ghost-s" data-act="unbind">풀기</button></div></div>`;
+      }
       const { take, settle } = Settle.resolve(g);
       const names = take.map((x) => x.name).slice(0, 4).join(', ') + (take.length > 4 ? ` 외 ${take.length - 4}명` : '');
       const cost = Settle.cost(settle), owed = Settle.owed(settle);
@@ -216,12 +241,63 @@
   $('#scanSettle').addEventListener('click', (e) => {
     const act = e.target.dataset.act; if (!act) return;
     const g = sugs.find((x) => x.id === e.target.closest('.st-card').dataset.sid); if (!g) return;
+    if (act === 'unbind') { sugs = sugs.filter((x) => x !== g); runSettle(); return; }
     if (act === 'plus') g.people = Math.min(30, g.people + 1);
     else if (act === 'minus') g.people = Math.max(2, g.people - 1);
     else g.state = act;
     sugMemo[g.id] = { state: g.state, people: g.people };
     renderSettle(); renderItems(); updateSaveBtn();
   });
+
+  /* ----- 🤝 직접 묶기 (캡처 확인 화면) ----- */
+  const pick = { on: false, sel: new Set() };
+  function pickSummary() {
+    const keys = [...pick.sel];
+    const exps = keys.filter((k) => itemOf(k).type === 'expense'), incs = keys.filter((k) => itemOf(k).type === 'income');
+    const X = exps.reduce((a, k) => a + itemOf(k).amount, 0), Y = incs.reduce((a, k) => a + itemOf(k).amount, 0);
+    return { exps, incs, X, Y, Z: parseNum($('#scanNbOwed').value) };
+  }
+  function renderPickBar() {
+    const { exps, incs, X, Y, Z } = pickSummary();
+    $('#scanNbSum').innerHTML = !exps.length
+      ? '<b>① 내가 결제한 지출을 눌러주세요</b><small>여러 건이면 다 골라도 돼요</small>'
+      : `<b>지출 ${exps.length}건 ${won(X)} − 입금 ${incs.length}건 ${won(Y)}${Z ? ` − 받을 돈 ${won(Z)}` : ''}</b><small>${incs.length ? '' : '② 받은 입금을 눌러주세요 · '}→ 내 지출 <em>${won(Math.max(0, X - Y - Z))}원</em></small>`;
+    $('#scanNbDone').disabled = !(exps.length && (incs.length || Z));
+  }
+  function setPick(v) {
+    pick.on = v; pick.sel.clear(); $('#scanNbOwed').value = '';
+    $('#scanSheet').classList.toggle('nb-mode', v);
+    $('#scanNb').hidden = !v; $('#scanPick').classList.toggle('on', v);
+    if (v) renderPickBar();
+    renderItems();
+  }
+  $('#scanPick').onclick = () => { if (!busy && items.length) setPick(!pick.on); };
+  $('#scanNbCancel').onclick = () => setPick(false);
+  fmtInput($('#scanNbOwed'));
+  $('#scanNbOwed').addEventListener('input', renderPickBar);
+  $('#scanList').addEventListener('click', (e) => {
+    if (!pick.on) return;
+    const w = e.target.closest('.sc-wrap'); if (!w) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const k = 's' + w.dataset.i, x = itemOf(k);
+    if (pick.sel.has(k)) pick.sel.delete(k);
+    else {
+      if (roles()[k]) return toast('이미 정산에 묶인 줄이에요. 위 카드에서 먼저 풀어주세요');
+      if (!x.amount) return toast('금액을 먼저 입력해주세요');
+      pick.sel.add(k);
+    }
+    w.classList.toggle('nb-sel', pick.sel.has(k));
+    renderPickBar();
+  }, true);
+  $('#scanNbDone').onclick = () => {
+    const { exps, incs, Z } = pickSummary();
+    // 자동 제안 중 겹치는 건 없애고 직접 묶은 걸 우선
+    const used = new Set([...exps, ...incs]);
+    sugs = sugs.filter((g) => g.kind === 'manual' ? true : !(used.has(g.exp.key) || (g.group || []).some((x) => used.has(x.key))));
+    sugs.unshift({ id: 'm' + Date.now(), kind: 'manual', state: 'yes', expKeys: exps, incKeys: incs, owedLeft: Z });
+    setPick(false); runSettle(); toast('묶었어요. 저장하면 반영돼요');
+  };
+  $('#scanCancel').addEventListener('click', () => pick.on && setPick(false));
 
   const activeGoals = () => (db.goals || []).filter((g) => goalSaved(g) < g.target);
   function catOptions(type, sel) {
@@ -245,12 +321,14 @@
       if (x.warn) tags.push(`<span class="tag w">${esc(x.warn)}</span>`);
       if (role?.role === 'exp') tags.push(`<span class="tag st-tag">🤝 ${role.settle.people}명 정산 · 원래 ${won(x.amount)}</span>`);
       if (role?.role === 'inc') tags.push(`<span class="tag st-tag">🤝 ${esc(role.name)} 정산 입금</span>`);
+      if (role?.role === 'part') tags.push(`<span class="tag st-tag">🤝 ${esc(role.name)} 정산에 포함</span>`);
       const d = x.date ? `${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8))} · ` : '';
       const renamed = x.title.trim() && x.title.trim() !== x.orig;
       const on = role ? role.role === 'exp' : x.on;
+      const picked = pick.on && pick.sel.has('s' + i);
       const lock = role ? 'disabled' : '';
       const shown = role?.role === 'exp' ? Settle.cost(role.settle) : x.amount;
-      return `<div class="sc-wrap ${role ? 'st-' + role.role : ''}" data-i="${i}"><div class="sc ${on ? '' : 'off'}" data-i="${i}">
+      return `<div class="sc-wrap ${role ? 'st-' + role.role : ''} ${picked ? 'nb-sel' : ''}" data-i="${i}"><div class="sc ${on ? '' : 'off'}" data-i="${i}">
         <input type="checkbox" class="ck" ${on ? 'checked' : ''} ${lock}>
         <div class="mid"><input class="t" value="${esc(x.title)}"><small>${tags.join('')}${d}${esc(x.sub)}</small></div>
         <select class="cat">${catOptions(x.type, x.cat)}</select>
@@ -278,7 +356,7 @@
   function updateSaveBtn() {
     const R = roles();
     const n = items.filter((x, i) => (R['s' + i] ? R['s' + i].role === 'exp' : x.on || (x.goal && x.amount > 0))).length
-      + sugs.filter((g) => g.state === 'yes' && g.exp.key[0] === 'd').length;
+      + sugs.filter((g) => g.kind !== 'manual' && g.state === 'yes' && g.exp.key[0] === 'd').length;
     const b = $('#scanSave');
     b.disabled = busy || !n;
     b.textContent = n ? `${n}건 추가하기` : '추가하기';
@@ -335,7 +413,12 @@
     const fallback = $('#scanDate').value || ymd(new Date());
     // 정산 적용: 입금은 빼고, 지출은 내가 낸 돈만
     let settledN = 0;
-    sugs.filter((g) => g.state === 'yes').forEach((g) => {
+    sugs.filter((g) => g.kind === 'manual').forEach((g) => {
+      const m = manualOf(g); settledN++;
+      const x = itemOf(m.main.key); x.on = true; x.settle = m.settle;
+      [...g.expKeys.filter((k) => k !== m.main.key), ...g.incKeys].forEach((k) => { const it = itemOf(k); it.on = false; it.goal = ''; });
+    });
+    sugs.filter((g) => g.state === 'yes' && g.kind !== 'manual').forEach((g) => {
       const { take, settle } = Settle.resolve(g);
       settledN++;
       if (g.exp.key[0] === 's') { const x = itemOf(g.exp.key); x.on = true; x.settle = settle; }
