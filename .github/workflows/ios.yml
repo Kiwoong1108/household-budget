@@ -18,6 +18,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Stamp build version (캐시 방지용 버전 번호)
+        run: |
+          BUILD="$(date -u +%m%d%H%M)-${GITHUB_SHA::7}"
+          sed -i "s/__BUILD__/$BUILD/g" www/index.html www/sw.js
+          grep -o 'style.css?v=[^"]*' www/index.html
       - name: Install & sync
         run: |
           npm ci

@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=__BUILD__">
 </head>
 <body>
 <header class="top">
@@ -116,7 +116,7 @@
       <div class="row"><button class="btn ghost" id="exportCsv">CSV 내보내기</button><button class="btn danger" id="resetAll">전체 삭제</button></div>
       <input type="file" id="importFile" accept="application/json" hidden>
     </div>
-    <p class="ver">가계부 v1.0 · <a href="privacy.html" style="color:inherit">개인정보처리방침</a></p>
+    <p class="ver">가계부 v1.0 · 빌드 <span id="buildId">__BUILD__</span> · <a href="privacy.html" style="color:inherit">개인정보처리방침</a></p>
   </section>
 </main>
 
@@ -241,11 +241,11 @@
 </div>
 
 <div class="toast" id="toast"></div>
-<script src="app.js"></script>
-<script src="parser.js"></script>
-<script src="settle.js"></script>
-<script src="ocr.js"></script>
-<script src="fixed.js"></script>
-<script src="insights.js"></script>
+<script src="app.js?v=__BUILD__"></script>
+<script src="parser.js?v=__BUILD__"></script>
+<script src="settle.js?v=__BUILD__"></script>
+<script src="ocr.js?v=__BUILD__"></script>
+<script src="fixed.js?v=__BUILD__"></script>
+<script src="insights.js?v=__BUILD__"></script>
 </body>
 </html>
