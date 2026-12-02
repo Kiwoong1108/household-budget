@@ -24,7 +24,7 @@ function renderToday() {
   box.hidden = false;
   if (!db.budget) {
     box.innerHTML = `<button class="today-empty" id="todaySetBudget">💡 월 예산을 정하면 <b>오늘 쓸 수 있는 돈</b>을 알려드려요 →</button>`;
-    $('#todaySetBudget').onclick = () => document.querySelector('.tabbar [data-tab=set]').click();
+    $('#todaySetBudget').onclick = openBudget;
     return;
   }
   const today = ymd(now);
@@ -47,11 +47,33 @@ function renderToday() {
   const over = left < 0;
   const carryTxt = carry > 0 ? ` + 이월 ${won(carry)}` : carry < 0 ? ` − 초과 ${won(-carry)}` : '';
   box.innerHTML = `
-    <span class="lb">오늘 쓸 수 있는 돈</span>
+    <span class="lb">오늘 쓸 수 있는 돈 <em class="edit">✎ 예산 ${won(db.budget)}</em></span>
     <b class="${over ? 'exp' : ''}">${over ? won(-left) + '원 초과' : won(left) + '원 남음'}</b>
     <div class="bar"><i class="${over ? 'over' : ''}" style="width:${allow > 0 ? Math.min(100, (todaySpent / allow) * 100) : 100}%"></i></div>
     <small>기본 ${won(base)}${carryTxt} · 오늘 ${won(todaySpent)}원 씀${fixed ? ` · 고정 지출 ${won(fixed)}원 제외` : ''}</small>`;
 }
+
+/* 오늘 카드 눌러서 월 예산 수정 */
+function budgetCalcText(v) {
+  if (!v) return '예산을 정하면 하루에 쓸 돈을 계산해드려요.';
+  const now = new Date();
+  const fixed = fixedThisMonth(now.getFullYear(), now.getMonth());
+  const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const base = Math.max(0, Math.round((v - fixed) / days));
+  return fixed ? `고정 지출 ${won(fixed)}원 제외 → 하루 기본 ${won(base)}원 (${days}일 기준)` : `하루 기본 ${won(base)}원 (${days}일 기준)`;
+}
+function openBudget() {
+  $('#bsAmount').value = db.budget ? won(db.budget) : '';
+  $('#bsCalc').textContent = budgetCalcText(db.budget);
+  $('#bsClear').hidden = !db.budget;
+  openSheet($('#budgetSheet'));
+  setTimeout(() => $('#bsAmount').focus(), 300);
+}
+fmtInput($('#bsAmount'));
+$('#bsAmount').addEventListener('input', () => ($('#bsCalc').textContent = budgetCalcText(parseNum($('#bsAmount').value))));
+$('#todayCard').addEventListener('click', (e) => { if (!e.target.closest('#todaySetBudget')) openBudget(); });
+$('#bsSave').onclick = () => { db.budget = parseNum($('#bsAmount').value); save(); closeSheets(); render(); toast(db.budget ? '예산을 저장했어요' : '예산을 없앴어요'); };
+$('#bsClear').onclick = () => { db.budget = 0; save(); closeSheets(); render(); toast('예산을 없앴어요'); };
 
 /* ----- 2. 통계: 카테고리 예산 ----- */
 let cbCat = null;

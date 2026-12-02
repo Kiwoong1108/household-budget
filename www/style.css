@@ -305,3 +305,9 @@ h3.sub{font-size:14px;color:var(--sub);margin:22px 2px 8px}
 .st-r.me{border-top:1px solid var(--line);padding-top:6px;margin-top:3px;font-weight:700}
 .st-box .row{margin-top:8px;justify-content:flex-end}
 input:disabled{opacity:.6}
+
+.today-card{cursor:pointer}
+.today-card .lb{display:flex;justify-content:space-between}
+.today-card .lb .edit{font-style:normal;font-size:12px;color:var(--acc)}
+.bs-calc{margin:4px 0 0;font-size:13px}
+#bsClear[hidden]{display:none}
