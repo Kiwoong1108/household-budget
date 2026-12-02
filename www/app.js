@@ -104,6 +104,9 @@ function applyRecurs() {
 /* ===== 렌더: 내역 ===== */
 function renderHeader() {
   $('#monthLabel').textContent = `${view.y}년 ${view.m + 1}월`;
+  $('#monthPick').value = monthKey();
+  const n = new Date();
+  $('#thisMonth').hidden = view.y === n.getFullYear() && view.m === n.getMonth();
 }
 function txRow(t) {
   const c = catOf(t.type, t.cat);
@@ -279,6 +282,21 @@ function shiftMonth(d) {
 }
 $('#prevMonth').onclick = () => shiftMonth(-1);
 $('#nextMonth').onclick = () => shiftMonth(1);
+// 제목 누르면 월 선택
+$('#monthPick').addEventListener('click', (e) => { try { e.target.showPicker(); } catch (err) {} });
+$('#monthPick').addEventListener('change', (e) => {
+  const v = e.target.value; if (!v) return;
+  const [y, m] = v.split('-').map(Number);
+  view.y = y; view.m = m - 1; view.selDay = null; render();
+});
+$('#thisMonth').onclick = () => { const n = new Date(); view.y = n.getFullYear(); view.m = n.getMonth(); view.selDay = null; render(); };
+// PC: ← → 방향키로 월 이동 (입력 중이거나 창이 열려 있을 땐 무시)
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '') || document.querySelector('.sheet.on')) return;
+  if (view.tab === 'set' || view.tab === 'fixed') return;
+  shiftMonth(e.key === 'ArrowLeft' ? -1 : 1);
+});
 // 좌우 스와이프로 월 이동
 let sx = null, sy = null;
 $('main').addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });

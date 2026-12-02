@@ -1,4 +1,4 @@
-const CACHE = 'gagyebu-v6';
+const CACHE = 'gagyebu-v7';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'privacy.html', 'parser.js', 'settle.js', 'ocr.js', 'fixed.js', 'insights.js', 'download.html'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
