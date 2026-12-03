@@ -1,6 +1,6 @@
 // __BUILD__ 는 배포할 때 커밋 번호로 바뀜 → 업데이트마다 새 캐시
 const CACHE = 'gagyebu-__BUILD__';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'privacy.html', 'parser.js', 'settle.js', 'ocr.js', 'fixed.js', 'insights.js', 'more.js', 'nbang.js', 'download.html'];
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png', 'privacy.html', 'parser.js', 'settle.js', 'spread.js', 'ocr.js', 'fixed.js', 'insights.js', 'more.js', 'nbang.js', 'download.html'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));

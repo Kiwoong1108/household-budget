@@ -425,3 +425,19 @@ body.nb-mode main{padding-bottom:170px}
 .sc-wrap.nb-pay{background:rgba(124,108,255,.12);border-radius:10px}
 .sc-wrap.nb-recv{background:rgba(62,207,142,.12);border-radius:10px}
 body.nb-mode main{padding-bottom:210px}
+
+/* 여러 날로 나누기 */
+#spreadBox[hidden]{display:none}
+.spread-panel{background:var(--card2);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.spread-panel[hidden]{display:none}
+.spread-panel .sp-t{flex:1;font-size:13.5px}
+.spread-panel input{padding:8px;font-size:14px}
+.spread-panel small{color:#33c5d6;font-weight:600;font-size:13px}
+#spreadBtn[hidden]{display:none}
+.sp-chip{color:#33c5d6}
+.cal-cell small.spr{color:#33c5d6;opacity:.85}
+.spb{font-size:10.5px;padding:1px 7px;border-radius:6px;background:rgba(51,197,214,.15);color:#33c5d6;margin-right:4px;pointer-events:auto}
+.sp-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px 30px;background:rgba(51,197,214,.1);border-radius:10px;padding:6px 10px;font-size:12px}
+.sp-row input{width:auto;flex:1;min-width:110px;padding:5px 6px;font-size:12.5px}
+.sp-row .spc{width:100%;color:#33c5d6;font-weight:600}
+.sp-row .spx{color:var(--sub);font-size:12px}

@@ -39,9 +39,11 @@ function renderToday() {
   const startDs = first && first > monthStart ? first : monthStart;
   const startDay = startDs.slice(0, 7) === today.slice(0, 7) ? Number(startDs.slice(8)) : 1;
   const pastDays = Math.max(0, now.getDate() - startDay);
-  const spentBefore = varExp.filter((t) => t.date < today && t.date >= startDs).reduce((a, t) => a + t.amount, 0);
+  // 여러 날로 나눈 지출은 하루 몫만 (dayVarSpend)
+  let spentBefore = 0;
+  for (let ds = startDs; ds < today; ds = dsAdd(ds, 1)) spentBefore += dayVarSpend(ds);
   const carry = base * pastDays - spentBefore;
-  const todaySpent = varExp.filter((t) => t.date === today).reduce((a, t) => a + t.amount, 0);
+  const todaySpent = dayVarSpend(today);
   const allow = base + carry;
   const left = allow - todaySpent;
   const over = left < 0;
@@ -109,7 +111,8 @@ function firstTxDate() {
 function noSpendDays(y, m) {
   const first = firstTxDate(); if (!first) return [];
   const today = ymd(new Date());
-  const spent = new Set(db.txs.filter((t) => t.type === 'expense' && !isFixedTx(t) && !isReserveTx(t)).map((t) => t.date));
+  const spent = new Set(db.txs.filter((t) => t.type === 'expense' && !isFixedTx(t) && !isReserveTx(t) && !t.spread).map((t) => t.date));
+  db.txs.forEach((t) => { if (t.spread && t.type === 'expense') for (let ds = t.spread.from; ds <= t.spread.to; ds = dsAdd(ds, 1)) spent.add(ds); });
   const out = [];
   const last = new Date(y, m + 1, 0).getDate();
   for (let d = 1; d <= last; d++) {
@@ -122,7 +125,8 @@ function noSpendDays(y, m) {
 }
 function noSpendStreak() {
   const first = firstTxDate(); if (!first) return 0;
-  const spent = new Set(db.txs.filter((t) => t.type === 'expense' && !isFixedTx(t) && !isReserveTx(t)).map((t) => t.date));
+  const spent = new Set(db.txs.filter((t) => t.type === 'expense' && !isFixedTx(t) && !isReserveTx(t) && !t.spread).map((t) => t.date));
+  db.txs.forEach((t) => { if (t.spread && t.type === 'expense') for (let ds = t.spread.from; ds <= t.spread.to; ds = dsAdd(ds, 1)) spent.add(ds); });
   let n = 0;
   const d = new Date();
   // 오늘 아직 안 썼으면 오늘부터, 썼으면 0

@@ -315,6 +315,8 @@
       if (x.warn) tags.push(`<span class="tag w">${esc(x.warn)}</span>`);
       if (role?.role === 'exp') tags.push(`<span class="tag st-tag">🤝 ${role.settle.people}명 정산 · 원래 ${won(x.amount)}</span>`);
       if (role?.role === 'inc') tags.push(`<span class="tag st-tag">🤝 ${esc(role.name)} 정산 입금</span>`);
+      const canSpread = x.type === 'expense' && x.kind !== 'move' && !role && x.amount > 0 && (['food', 'life'].includes(x.cat) || /마트|이마트|홈플러스|롯데마트|코스트코|노브랜드|식자재|정육|청과|하나로|컬리|더프레시|트레이더스/.test(x.title));
+      if (canSpread && !x.spread) tags.unshift('<button class="spb">📅 나누기</button>');
       if (role?.role === 'part') tags.push(`<span class="tag st-tag">🤝 ${esc(role.name)} 정산에 포함</span>`);
       const d = x.date ? `${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8))} · ` : '';
       const renamed = x.title.trim() && x.title.trim() !== x.orig;
@@ -341,6 +343,10 @@
         <label class="switch sm"><input type="checkbox" class="cr" ${x.catRemember ? 'checked' : ''}><span></span></label>
         <div><b class="crt">다음에도 "${esc(x.title.trim())}"은(는) ${esc(catOf(x.type, x.cat).name)}(으)로</b><small>캡처할 때 자동으로 분류해요</small></div>
       </div>
+      ${x.spread ? `<div class="sp-row">
+        <span>📅</span><input type="date" class="spf" value="${x.spread.from}"><span>~</span><input type="date" class="spt" value="${x.spread.to}">
+        <small class="spc">${spreadCalcText(x.amount, x.spread.from, x.spread.to)}</small><button class="spx">해제</button>
+      </div>` : ''}
       ${x.canFix ? `<div class="name-toggle">
         <label class="switch sm"><input type="checkbox" class="mf" ${x.makeFixed ? 'checked' : ''}><span></span></label>
         <div><b>📌 고정 지출로 등록</b><small>매월 ${x.date ? Number(x.date.slice(8)) : '?'}일 결제로 고정 탭에 추가</small></div>
@@ -377,6 +383,11 @@
   $('#scanList').addEventListener('change', (e) => {
     if (e.target.classList.contains('rm')) { items[e.target.closest('.sc-wrap').dataset.i].remember = e.target.checked; return; }
     if (e.target.classList.contains('gsel')) { items[e.target.closest('.sc-wrap').dataset.i].goal = e.target.value; updateSaveBtn(); return; }
+    if (e.target.classList.contains('spf') || e.target.classList.contains('spt')) {
+      const w = e.target.closest('.sc-wrap'), x = items[w.dataset.i];
+      x.spread = { from: w.querySelector('.spf').value, to: w.querySelector('.spt').value };
+      w.querySelector('.spc').textContent = spreadCalcText(x.amount, x.spread.from, x.spread.to); return;
+    }
     if (e.target.classList.contains('cr')) { items[e.target.closest('.sc-wrap').dataset.i].catRemember = e.target.checked; return; }
     if (e.target.classList.contains('mf')) { items[e.target.closest('.sc-wrap').dataset.i].makeFixed = e.target.checked; return; }
     const row = e.target.closest('.sc'); if (!row) return;
@@ -391,6 +402,12 @@
     if (e.target.classList.contains('am')) runSettle();
   });
   $('#scanList').addEventListener('click', (e) => {
+    const w = e.target.closest('.sc-wrap');
+    if (w && e.target.classList.contains('spb')) {
+      const x = items[w.dataset.i], d = x.date || $('#scanDate').value || ymd(new Date());
+      x.spread = { from: d, to: dsAdd(d, 2) }; renderItems(); return;
+    }
+    if (w && e.target.classList.contains('spx')) { delete items[w.dataset.i].spread; renderItems(); return; }
     if (!e.target.classList.contains('sg')) return;
     const x = items[e.target.closest('.sc-wrap').dataset.i];
     x.type = x.type === 'income' ? 'expense' : 'income';
@@ -444,7 +461,7 @@
         db.recurs.push({ id: recur, type: 'expense', memo: name, emoji: p.emoji || '', amount: x.amount, cat: x.cat, cycle: 'month', month: 0,
           day: Number(date.slice(8)), pay: x.pay === '기타' ? '카드' : x.pay, start: date, auto: false, active: true, since: date.slice(0, 7), done: [] });
       }
-      db.txs.push({ id: uid(), ts: t0 + (chosen.length - i), /* 캡처 위쪽이 최신 */ type: x.type, amount: x.settle ? Settle.cost(x.settle) : x.amount, ...(x.settle ? { settle: x.settle } : {}), cat: x.cat, date, pay: x.pay || '기타', memo: name, orig: x.orig, src: 'ocr', ...(recur ? { recur } : {}), ...(x.via ? { via: x.via } : {}), ...(x.reserve && x.type === 'expense' ? { reserve: x.reserve } : {}) });
+      db.txs.push({ id: uid(), ts: t0 + (chosen.length - i), /* 캡처 위쪽이 최신 */ type: x.type, amount: x.settle ? Settle.cost(x.settle) : x.amount, ...(x.settle ? { settle: x.settle } : {}), cat: x.cat, date, pay: x.pay || '기타', memo: name, orig: x.orig, src: 'ocr', ...(recur ? { recur } : {}), ...(x.via ? { via: x.via } : {}), ...(x.reserve && x.type === 'expense' ? { reserve: x.reserve } : {}), ...(x.spread && x.spread.to > x.spread.from && x.type === 'expense' ? { spread: x.spread } : {}) });
       const k = RP.norm(x.orig);
       if (k && x.kind !== 'move' && x.cat !== x.catGuess && x.catRemember) db.learned[k] = x.cat; // 토글 켜고 바꾼 경우만 기억
       // 이름 바꾸기 기억 (토글)

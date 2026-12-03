@@ -161,6 +161,14 @@
     <label class="switch sm"><input type="checkbox" id="rvRemember" checked><span></span></label>
     <div><b id="rvToggleText"></b><small>캡처할 때 자동으로 예비비로 처리해요</small></div>
   </div>
+  <div id="spreadBox">
+    <button class="btn ghost-s full" id="spreadBtn">📅 여러 날로 나누기 (며칠 치 장보기 등)</button>
+    <div class="spread-panel" id="spreadPanel" hidden>
+      <div class="row"><b class="sp-t">📅 나눌 기간</b><button class="btn ghost-s" id="spOff">해제</button></div>
+      <div class="row"><input type="date" id="spFrom"><span class="lbl">~</span><input type="date" id="spTo"></div>
+      <small id="spCalc"></small>
+    </div>
+  </div>
   <div class="row"><input type="date" id="dateInput"><select id="payInput"><option>카드</option><option>현금</option><option>계좌이체</option><option>기타</option></select></div>
   <input id="memoInput" placeholder="메모 (선택)" maxlength="40">
   <div id="settleBox" hidden></div>
@@ -294,6 +302,7 @@
 <script src="app.js?v=__BUILD__"></script>
 <script src="parser.js?v=__BUILD__"></script>
 <script src="settle.js?v=__BUILD__"></script>
+<script src="spread.js?v=__BUILD__"></script>
 <script src="ocr.js?v=__BUILD__"></script>
 <script src="fixed.js?v=__BUILD__"></script>
 <script src="insights.js?v=__BUILD__"></script>

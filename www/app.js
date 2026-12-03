@@ -116,6 +116,7 @@ function txRow(t) {
   const c = catOf(t.type, t.cat);
   const sign = t.type === 'income' ? '+' : '-';
   let sub = t.memo ? esc(t.pay || '') : esc(t.pay || '');
+  if (t.spread && !t.settle) sub = `<span class="sp-chip">${spreadLabel(t)}</span>`;
   if (t.settle) {
     const s = t.settle;
     sub = s.status === 'pending'
@@ -184,9 +185,10 @@ function renderCal() {
     const fx = items.filter((t) => t.type === 'expense' && isFixedTx(t)).reduce((a, t) => a + t.amount, 0);
     const exp = items.filter((t) => t.type === 'expense' && !isFixedTx(t)).reduce((a, t) => a + t.amount, 0);
     const short = (n) => (n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 0 : 1) + '만' : won(n));
+    let sp;
     const sprout = noSpendSet.has(ds) ? '<em class="sprout">🌱</em>' : '';
     html += `<button class="cal-cell ${ds === todayStr ? 'today' : ''} ${view.selDay === ds ? 'sel' : ''}" data-d="${ds}">
-      <span class="d">${d}</span>${sprout}${inc ? `<small class="inc">+${short(inc)}</small>` : ''}${exp ? `<small class="exp">-${short(exp)}</small>` : ''}${fx ? `<small class="fx-c">-${short(fx)}</small>` : ''}</button>`;
+      <span class="d">${d}</span>${sprout}${inc ? `<small class="inc">+${short(inc)}</small>` : ''}${exp ? `<small class="exp">-${short(exp)}</small>` : ''}${fx ? `<small class="fx-c">-${short(fx)}</small>` : ''}${(sp = daySpreadShare(ds)) ? `<small class="spr">📅-${short(sp)}</small>` : ''}</button>`;
   }
   $('#calGrid').innerHTML = html;
   renderCalSum();
@@ -360,7 +362,7 @@ function openTx(tx, presetDate) {
   $('#memoRemember').checked = edit.remember;
   updateMemoToggle();
   $('#catRemember').checked = true; $('#rvRemember').checked = true;
-  updateCatToggle(); renderRvPick();
+  updateCatToggle(); renderRvPick(); renderSpreadBox(tx);
   openSheet($('#sheet'));
   if (!tx) setTimeout(() => $('#amountInput').focus(), 300);
 }
@@ -368,7 +370,7 @@ $('#typeSeg').addEventListener('click', (e) => {
   const t = e.target.closest('button')?.dataset.t; if (!t) return;
   edit.type = t; edit.cat = db.cats[t][0]?.id; setSeg($('#typeSeg'), t);
   drawCatPick($('#catPick'), t, edit.cat, (c) => { edit.cat = c; updateCatToggle(); });
-  updateCatToggle(); renderRvPick();
+  updateCatToggle(); renderRvPick(); $('#spreadBox').hidden = t !== 'expense';
 });
 /* 정산 정보 (내역 수정 화면) */
 function renderSettleBox(tx) {
@@ -442,6 +444,7 @@ $('#saveTx').onclick = () => {
     if (edit.orig) applyAlias(edit.orig, data.memo, edit.remember, tx.id);
   } else { tx = { id: uid(), ts: Date.now(), ...data }; db.txs.push(tx); }
   if (rv) tx.reserve = rv; else delete tx.reserve;
+  applySpread(tx);
   rememberChoices(tx, rv);
   save(); closeSheets();
   const [y, m] = date.split('-').map(Number);
